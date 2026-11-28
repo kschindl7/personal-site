@@ -39,7 +39,7 @@ html.journey #content {
 
 /* --- Sky view: the whole career at a glance, always on screen. ---------- */
 .j-sky {
-  position: absolute; left: max(24px, 4vw); right: 220px; top: 16px; height: 64px;
+  position: absolute; left: max(24px, 4vw); right: 440px; top: 16px; height: 64px;
   cursor: pointer; touch-action: none; outline: none;
 }
 .j-sky:focus-visible { outline: 2px solid var(--j-barclays); outline-offset: 6px; border-radius: 4px; }
@@ -68,9 +68,19 @@ html.journey #content {
   border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid #fff;
 }
 
-.j-links { position: absolute; right: 18px; top: 18px; display: flex; gap: 16px; font: 500 15px/1 var(--j-display); letter-spacing: 0.03em; }
+.j-links { position: absolute; right: 18px; top: 18px; align-items: center; display: flex; gap: 16px; font: 500 15px/1 var(--j-display); letter-spacing: 0.03em; }
 .j-links a { color: var(--j-dim); text-decoration: none; padding: 6px 0; }
 .j-links a:hover, .j-links a:focus-visible { color: var(--j-ink); }
+/* The order switch: two words, the current one underlined. */
+.j-order { display: inline-flex; gap: 12px; margin-right: 8px; padding-right: 18px; border-right: 1px solid var(--j-edge); }
+.j-order button {
+  padding: 6px 0; border: 0; background: none; cursor: pointer;
+  font: inherit; letter-spacing: inherit; color: var(--j-faint);
+  border-bottom: 2px solid transparent;
+}
+.j-order button:hover { color: var(--j-ink); }
+.j-order button[aria-pressed="true"] { color: var(--j-ink); border-bottom-color: var(--j-flame); cursor: default; }
+.j-order button:focus-visible, .j-links a:focus-visible { outline: 2px solid var(--j-barclays); outline-offset: 3px; }
 
 /* --- Intro ----------------------------------------------------------- */
 .j-intro {
@@ -131,7 +141,8 @@ html.journey #content {
   .j-sky { top: 50px; left: 16px; right: 16px; height: 54px; }
   .j-band-name { font-size: 11px; bottom: 17px; }
   .j-year { font-size: 10px; }
-  .j-links { left: 16px; right: 16px; top: 14px; justify-content: space-between; font-size: 14px; }
+  .j-links { left: 16px; right: 16px; top: 10px; justify-content: space-between; gap: 10px; font-size: 14px; }
+  .j-order { gap: 10px; margin-right: 0; padding-right: 10px; }
   .j-card { left: 16px; right: 16px; top: 118px; width: auto; }
   .j-card.wide { width: auto; }
   .j-card-in { padding: 14px 16px 12px; }

@@ -32,6 +32,7 @@ All of KyleGPT's text lives in `resume/index.html`: each `<section data-section=
 At each launch the date holds and scrolling drives the launch: countdown, ignition, liftoff, the climb, go-live. Each rocket carries its partner's mark and the Barclays eagle; Gap's drops a first stage (authorization & settlement) and GM's leaves a patent plaque on the pad. Everything is computed from the scroll position, so it plays identically backwards.
 
 - Roles come from each `.employer` / `.job`, organizations' colors from `data-color`, milestones from `[data-milestone]`, and launches from each `figure.launch`: `data-launch` (name), the `<time datetime>` (go-live), `data-color`, `data-logo` or `data-wordmark`, and optionally `data-stage1` or `data-plaque`.
+- Order: "Oldest first" or "Newest first" (like a résumé), switched at the top right and remembered per visitor; `?order=newest` or `?order=oldest` sets it in a link. Newest first opens on today and travels back to 2012, with the world and the sky view mirrored so what comes next is always on the right; launches still play forward as you scroll forward. Switching keeps you at the same date.
 - Links: `/resume/#2016` starts in that year, `/resume/#gm` at that launch. `?view=text` shows the plain résumé; visitors who prefer reduced motion start there, with a link to the timeline.
 - The résumé text stays in the page for screen readers and printing.
 - `kylegpt/style.css`: the chat layout.

@@ -109,6 +109,12 @@
 
   const M0 = Math.floor(roles[0].start) - 1;           // a month before it all starts
   const M1 = Math.max(NOW, launches.length ? launches[launches.length - 1].m + 2 : NOW);
+  // Which way time runs as you scroll: oldest first (1), or newest first
+  // (-1), like a résumé. ?order= sets it; otherwise the visitor's last choice.
+  let order = params.get('order');
+  try { if (!order) order = localStorage.getItem('journey-order'); } catch (e) { /* storage blocked */ }
+  const DIR = order === 'newest' ? -1 : 1;
+  const START = DIR > 0 ? M0 : M1, FINISH = DIR > 0 ? M1 : M0;
   const barclays = orgs.length > 1 ? orgs[1] : null;   // the move between organizations
   const barclaysLogo = barclays && barclays.logo;
 
@@ -118,16 +124,21 @@
   // launch, and today) so there's room to take them in.
 
   const SPM = 64;
-  const holds = [{ m: M0, len: 700, kind: 'intro' }];
-  milestones.forEach(function (x) { holds.push({ m: x.m, len: 650, kind: 'milestone', data: x }); });
-  if (barclays) holds.push({ m: barclays.start + 0.02, len: 900, kind: 'switch' });
-  launches.forEach(function (l) { holds.push({ m: l.m, len: 2800, kind: 'launch', data: l }); });
-  holds.push({ m: M1, len: 1100, kind: 'end' });
-  holds.sort(function (a, b) { return a.m - b.m; });
+  // Newest first opens on today and ends where it all began.
+  const holds = [{ m: START, len: 700, kind: 'intro', pr: 0 }];
+  milestones.forEach(function (x) { holds.push({ m: x.m, len: 650, kind: 'milestone', data: x, pr: 1 }); });
+  if (barclays) holds.push({ m: barclays.start + 0.02, len: 900, kind: 'switch', pr: 1 });
+  launches.forEach(function (l) { holds.push({ m: l.m, len: 2800, kind: 'launch', data: l, pr: 1 }); });
+  holds.push({ m: M1, len: 1100, kind: 'end', pr: DIR > 0 ? 2 : 1 });
+  if (DIR < 0) holds.push({ m: M0, len: 900, kind: 'origin', pr: 2 });
+  holds.sort(function (a, b) { return DIR * (a.m - b.m) || a.pr - b.pr; });
   const segs = [];
-  let S = 0, cur = M0;
+  let S = 0, cur = START;
   holds.forEach(function (h) {
-    if (h.m > cur) { segs.push({ kind: 'move', s0: S, s1: S + (h.m - cur) * SPM, m0: cur, m1: h.m }); S += (h.m - cur) * SPM; cur = h.m; }
+    if (DIR * (h.m - cur) > 0) {
+      const len = Math.abs(h.m - cur) * SPM;
+      segs.push({ kind: 'move', s0: S, s1: S + len, m0: cur, m1: h.m }); S += len; cur = h.m;
+    }
     segs.push({ kind: h.kind, s0: S, s1: S + h.len, m0: h.m, m1: h.m, data: h.data, hold: h }); S += h.len;
   });
   const TOTAL = S;
@@ -143,10 +154,10 @@
   function scrollFor(m) {
     for (let i = 0; i < segs.length; i++) {
       const g = segs[i];
-      if (g.kind === 'move' && m >= g.m0 && m <= g.m1) return g.s0 + (m - g.m0) * SPM;
+      if (g.kind === 'move' && m >= Math.min(g.m0, g.m1) && m <= Math.max(g.m0, g.m1)) return g.s0 + Math.abs(m - g.m0) * SPM;
       if (g.kind !== 'move' && Math.abs(m - g.m0) < 1e-6) return g.s0;
     }
-    return m <= M0 ? 0 : TOTAL;
+    return DIR * (m - START) <= 0 ? 0 : TOTAL;
   }
 
   const spacer = document.createElement('div');
@@ -477,7 +488,7 @@
     const m = st.m, t = clamp01((m - M0) / (M1 - M0));
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     const cx = W / 2;
-    const X = function (mm) { return cx + (mm - m) * WPM; };
+    const X = function (mm) { return cx + DIR * (mm - m) * WPM; };
 
     // Sky.
     const sky = g.createLinearGradient(0, 0, 0, GROUND);
@@ -485,7 +496,7 @@
     g.fillStyle = sky; g.fillRect(0, 0, W, GROUND);
 
     // Stars, very slow, fading as dawn comes.
-    const sa = 1 - 0.85 * t * t, off = m * WPM * 0.04, sw = W * 3;
+    const sa = 1 - 0.85 * t * t, off = DIR * m * WPM * 0.04, sw = W * 3;
     g.fillStyle = '#fff';
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
@@ -499,7 +510,7 @@
     // Two ridgelines at different depths.
     const lowSky = ramp(SKY_LOW, t);
     [[hills1, 0.18, GROUND * 0.16, 0.42, mix(lowSky, [8, 12, 26], 0.55)], [hills2, 0.45, GROUND * 0.09, 0.18, mix(lowSky, [5, 8, 18], 0.8)]].forEach(function (L) {
-      const o = m * WPM * L[1];
+      const o = DIR * m * WPM * L[1];
       g.fillStyle = rgb(L[4]);
       g.beginPath(); g.moveTo(0, GROUND);
       for (let x = 0; x <= W + 8; x += 8) g.lineTo(x, GROUND - L[2] * (0.55 + 0.45 * Math.sin(0)) - ridge(L[0], x + o, L[2] * L[3]) - L[2] * 0.35);
@@ -513,7 +524,8 @@
 
     // The ground line, in each organization's color.
     orgs.forEach(function (o) {
-      const a = Math.max(0, X(o.start)), b = Math.min(W, X(Math.min(o.end, M1)));
+      const xa = X(o.start), xb = X(Math.min(o.end, M1));
+      const a = Math.max(0, Math.min(xa, xb)), b = Math.min(W, Math.max(xa, xb));
       if (b <= a) return;
       g.fillStyle = o.color; g.globalAlpha = 0.9; g.fillRect(a, GROUND, b - a, 2); g.globalAlpha = 1;
     });
@@ -572,7 +584,7 @@
       if (x < -RH * 2 || x > W + RH * 2) return;
       let p = 0;
       if (st.seg.kind === 'launch' && st.seg.data === l) p = st.u;
-      else if (m > l.m) p = 1;
+      else if (DIR * (m - l.m) > 0) p = 1;
       drawLaunch(l, x, p, clock);
     });
 
@@ -594,12 +606,16 @@
   function cardFor(st) {
     const k = st.seg.kind;
     if (k === 'intro' && st.u < 0.85) return null;
+    // Newest first goes from the intro straight to "Today".
+    if (k === 'intro' && DIR < 0) return { key: 'end', order: M1 + 1, accent: '#ffb25e', end: true, wide: true };
     if (k === 'launch') { const l = st.seg.data; return { key: 'launch:' + l.name, order: l.m, accent: l.color, wide: false, launch: l }; }
     if (k === 'milestone') { const ms = st.seg.data; return { key: 'ms', order: ms.m, accent: '#c9a227', ms: ms }; }
     if (k === 'switch') return { key: 'switch', order: barclays.start, accent: barclays.color, sw: true };
     if (k === 'end') return { key: 'end', order: M1 + 1, accent: '#ffb25e', end: true, wide: true };
+    if (k === 'origin') return { key: 'origin', order: M0 - 1, accent: orgs[0].color, origin: true };
     let role = null;
-    for (let i = 0; i < roles.length; i++) if (roles[i].start <= st.m + 1e-6) role = roles[i];
+    // The role you held at this date, if any (there's a gap after the internship).
+    for (let i = 0; i < roles.length; i++) if (roles[i].start <= st.m + 1e-6 && st.m <= roles[i].end + 1) role = roles[i];
     if (!role) return null;
     return { key: 'role:' + role.title, order: role.start, accent: role.org.color, role: role };
   }
@@ -622,9 +638,20 @@
       const yrs = Math.round((barclays.start - orgs[0].start) / 12);
       const n = roles.filter(function (r) { return r.org === orgs[0]; }).length;
       const words = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+      if (DIR < 0) {
+        return '<p class="j-org">' + (orgs[0].logo ? '<img src="' + esc(orgs[0].logo) + '" alt="">' : '') + 'Before ' + esc(barclays.name) + '</p>' +
+          '<h3 class="j-title">' + yrs + ' years at ' + esc(orgs[0].name) + '</h3><p class="j-when">' + esc(label(orgs[0].start)) + ' – ' + esc(label(barclays.start)) + '</p>' +
+          '<p class="j-text">Before cobrand card launches at ' + esc(barclays.name) + ', ' + (words[n] || n) + ' roles at ' + esc(orgs[0].name) + ', from controls and risk to product ownership.</p>';
+      }
       return '<p class="j-org">' + (barclays.logo ? '<img src="' + esc(barclays.logo) + '" alt="">' : '') + 'A new organization</p>' +
         '<h3 class="j-title">From ' + esc(orgs[0].name) + ' to ' + esc(barclays.name) + '</h3><p class="j-when">' + esc(label(barclays.start)) + '</p>' +
         '<p class="j-text">After ' + yrs + ' years and ' + (words[n] || n) + ' roles at ' + esc(orgs[0].name) + ', on to cobrand card launches at ' + esc(barclays.name) + '.</p>';
+    }
+    if (c.origin) {
+      const r = roles[0];
+      return '<p class="j-org">' + (r.org.logo ? '<img src="' + esc(r.org.logo) + '" alt="">' : '') + 'Where it began</p>' +
+        '<h3 class="j-title">' + esc(r.title) + '</h3><p class="j-when">' + esc(r.org.name) + ', ' + esc(r.dates) + '</p>' +
+        '<p class="j-text">Scroll back up to return to today, or <a href="?view=text">read it all as text</a>.</p>';
     }
     if (c.end) {
       return '<p class="j-org">Today</p><h3 class="j-title">' + esc(roles[roles.length - 1].title) + ', ' + esc(roles[roles.length - 1].org.name) + '</h3>' +
@@ -639,7 +666,7 @@
   function setCard(c) {
     const key = c ? c.key : null;
     if (key === cardKey) return;
-    const forward = !c || !cardKey ? true : c.order >= cardIndex;
+    const forward = !c || !cardKey ? true : DIR * c.order >= DIR * cardIndex;
     const old = cardBox.querySelector('.j-card-in:not(.leaving)');
     if (old) {
       old.classList.add('leaving', forward ? 'to-left' : 'to-right');
@@ -688,11 +715,13 @@
 
   // Sky view.
   const sky = ui.querySelector('.j-sky'), track = ui.querySelector('.j-sky-track');
-  const pct = function (mm) { return ((mm - M0) / (M1 - M0) * 100).toFixed(3) + '%'; };
+  const frac = function (mm) { return DIR > 0 ? (mm - M0) / (M1 - M0) : (M1 - mm) / (M1 - M0); };
+  const pct = function (mm) { return (frac(mm) * 100).toFixed(3) + '%'; };
   (function buildSky() {
     let h = '';
     orgs.forEach(function (o) {
-      h += '<div class="j-band" style="left:' + pct(o.start) + ';width:calc(' + pct(Math.min(o.end, M1)) + ' - ' + pct(o.start) + ');background:' + o.color + '">' +
+      const fa = frac(o.start), fb = frac(Math.min(o.end, M1));
+      h += '<div class="j-band" style="left:' + (Math.min(fa, fb) * 100).toFixed(3) + '%;width:' + (Math.abs(fb - fa) * 100).toFixed(3) + '%;background:' + o.color + '">' +
         '<span class="j-band-name">' + (o.logo ? '<img src="' + esc(o.logo) + '" alt="">' : '') + esc(o.name) + '</span></div>';
     });
     roles.forEach(function (r) { h += '<div class="j-role" style="left:' + pct(r.start) + '" title="' + esc(r.title) + '"></div>'; });
@@ -706,7 +735,7 @@
 
   function seekTo(clientX, smoothly) {
     const r = track.getBoundingClientRect();
-    const mm = M0 + clamp01((clientX - r.left) / r.width) * (M1 - M0);
+    const f = clamp01((clientX - r.left) / r.width), mm = DIR > 0 ? M0 + f * (M1 - M0) : M1 - f * (M1 - M0);
     window.scrollTo({ top: scrollFor(mm), behavior: smoothly ? 'smooth' : 'auto' });
   }
   let dragging = false;
@@ -718,10 +747,12 @@
   sky.addEventListener('keydown', function (e) {
     const m = at(window.scrollY).m;
     let target = null;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') target = stops.find(function (x) { return x > m + 0.01; });
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') target = stops.slice().reverse().find(function (x) { return x < m - 0.01; });
-    if (e.key === 'Home') target = M0;
-    if (e.key === 'End') target = M1;
+    // Right and down go on in the direction of travel; left and up go back.
+    const next = function (d) { const list = d > 0 ? stops : stops.slice().reverse(); return list.find(function (x) { return d * (x - m) > 0.01; }); };
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') target = next(DIR);
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') target = next(-DIR);
+    if (e.key === 'Home') target = START;
+    if (e.key === 'End') target = FINISH;
     if (target === undefined || target === null) return;
     e.preventDefault();
     window.scrollTo({ top: scrollFor(target), behavior: 'smooth' });
@@ -752,7 +783,7 @@
       setDate(label(st.m), forward);
       setCard(cardFor(st));
       nowEl.style.left = pct(st.m);
-      sky.setAttribute('aria-valuenow', Math.round((st.m - M0) / (M1 - M0) * 100));
+      sky.setAttribute('aria-valuenow', Math.round(frac(st.m) * 100));
       sky.setAttribute('aria-valuetext', label(st.m));
       // The intro fades as you set off.
       const iu = st.seg.kind === 'intro' ? st.u : 1;
@@ -764,6 +795,23 @@
     requestAnimationFrame(frame);
   }
 
+  const orderBtns = ui.querySelectorAll('.j-order button');
+  orderBtns.forEach(function (b) {
+    const mine = b.getAttribute('data-order') === (DIR > 0 ? 'oldest' : 'newest');
+    b.setAttribute('aria-pressed', mine ? 'true' : 'false');
+    b.addEventListener('click', function () {
+      if (mine) return;
+      const o = b.getAttribute('data-order');
+      try { localStorage.setItem('journey-order', o); sessionStorage.setItem('journey-at', String(at(window.scrollY).m)); } catch (e) { /* storage blocked */ }
+      const q = new URLSearchParams(location.search); q.set('order', o);
+      location.replace(location.pathname + '?' + q.toString());
+    });
+  });
+  if (DIR < 0) {
+    intro.querySelector('.j-sub').textContent = 'From cobrand card launches at Barclays back to an internship at JPMorganChase in 2012.';
+    intro.querySelector('.j-go').textContent = 'Scroll to travel back in time';
+  }
+
   window.addEventListener('resize', layout);
   layout();
   // Start where a link says (#2016, #gap...), else at the beginning. This
@@ -773,6 +821,10 @@
   function jump() {
     const hsh = decodeURIComponent(location.hash.slice(1));
     let m = null;
+    // Flipping the order keeps you at the same date.
+    let kept = null;
+    try { kept = sessionStorage.getItem('journey-at'); sessionStorage.removeItem('journey-at'); } catch (e) { /* storage blocked */ }
+    if (kept !== null && !isNaN(+kept)) { window.scrollTo(0, scrollFor(+kept)); return; }
     if (/^\d{4}$/.test(hsh)) m = (+hsh - Y0) * 12;
     const l = launches.find(function (x) { return x.name.toLowerCase() === hsh.toLowerCase(); });
     if (l) m = l.m;
