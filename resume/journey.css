@@ -1,0 +1,156 @@
+/* ---------------------------------------------------------------------------
+   The résumé as a journey (journey.js): the view stays put while the world
+   moves right to left as you scroll. A launch range at night, with the sky
+   lightening toward dawn as the years go by.
+
+   Palette: deep navy sky; JPMorganChase blue and Barclays cyan for the two
+   organizations; rocket-flame white and orange as the only warm color.
+   Type: Big Shoulders Display (condensed, for dates and headings) and
+   Newsreader (a serif, for reading).
+   --------------------------------------------------------------------------- */
+:root {
+  --j-ink: #eef1f8;
+  --j-dim: #9aa4bd;
+  --j-faint: #5d6888;
+  --j-panel: rgba(9, 13, 31, 0.84);
+  --j-edge: rgba(160, 180, 230, 0.16);
+  --j-chase: #117ACA;
+  --j-barclays: #00AEEF;
+  --j-flame: #ffb25e;
+  --j-display: "Big Shoulders Display", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --j-serif: "Newsreader", Georgia, "Times New Roman", serif;
+}
+
+/* Which view: the timeline (html.journey) or the text (everything else). */
+.to-timeline { display: none; }
+html.text-view .to-timeline { display: inline; }
+html.journey .rain, html.journey .page-header { display: none; }
+html.journey body { background: #03050d; }
+/* The résumé text stays in the page for screen readers and printing. */
+html.journey #content {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+.journey-ui[hidden] { display: none; }
+.j-spacer { width: 1px; }
+
+.journey-ui { position: fixed; inset: 0; overflow: hidden; color: var(--j-ink); font-family: var(--j-serif); }
+.j-world { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* --- Sky view: the whole career at a glance, always on screen. ---------- */
+.j-sky {
+  position: absolute; left: max(24px, 4vw); right: 220px; top: 16px; height: 64px;
+  cursor: pointer; touch-action: none; outline: none;
+}
+.j-sky:focus-visible { outline: 2px solid var(--j-barclays); outline-offset: 6px; border-radius: 4px; }
+.j-sky-track { position: absolute; left: 0; right: 0; top: 22px; height: 14px; }
+.j-band {
+  position: absolute; top: 0; height: 100%; border-radius: 2px;
+  opacity: 0.85;
+}
+.j-band-name {
+  position: absolute; bottom: 18px; left: 0; white-space: nowrap;
+  font: 600 13px/1 var(--j-display); letter-spacing: 0.04em; color: var(--j-dim);
+}
+.j-band-name img { width: 13px; height: 13px; vertical-align: -2px; margin-right: 5px; }
+.j-role { position: absolute; top: 0; width: 1px; height: 100%; background: rgba(3, 6, 15, 0.7); }
+.j-launch {
+  position: absolute; top: 17px; width: 0; height: 0; transform: translateX(-4px);
+  border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 7px solid var(--j-flame);
+}
+.j-year { position: absolute; top: 27px; transform: translateX(-50%); font: 500 12px/1 var(--j-display); color: var(--j-faint); }
+.j-now {
+  position: absolute; top: -7px; height: 28px; width: 2px; margin-left: -1px;
+  background: #fff; box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+}
+.j-now::after {
+  content: ""; position: absolute; left: -4px; top: -6px;
+  border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid #fff;
+}
+
+.j-links { position: absolute; right: 18px; top: 18px; display: flex; gap: 16px; font: 500 15px/1 var(--j-display); letter-spacing: 0.03em; }
+.j-links a { color: var(--j-dim); text-decoration: none; padding: 6px 0; }
+.j-links a:hover, .j-links a:focus-visible { color: var(--j-ink); }
+
+/* --- Intro ----------------------------------------------------------- */
+.j-intro {
+  position: absolute; left: 50%; top: 37%; transform: translate(-50%, -50%);
+  width: min(760px, calc(100% - 40px)); text-align: center; pointer-events: none;
+}
+.j-kicker { margin: 0 0 10px; font: 600 18px/1 var(--j-display); letter-spacing: 0.08em; color: var(--j-dim); }
+.j-hero { margin: 0; font: 800 clamp(48px, 9vw, 112px)/0.92 var(--j-display); letter-spacing: -0.01em; color: #fff; }
+.j-sub { margin: 18px auto 0; max-width: 34em; font-size: 19px; line-height: 1.5; color: var(--j-dim); font-style: italic; }
+.j-go { margin: 30px 0 0; font: 600 16px/1 var(--j-display); letter-spacing: 0.06em; color: var(--j-flame); }
+.j-go::after { content: "  \2192"; }
+
+/* --- The card: whatever you've reached. ------------------------------ */
+.j-card { position: absolute; left: max(24px, 4vw); top: 108px; width: min(440px, 42vw); pointer-events: none; }
+.j-card-in {
+  position: absolute; left: 0; top: 0; width: 100%;
+  padding: 20px 22px 18px; background: var(--j-panel);
+  border: 1px solid var(--j-edge); border-left: 3px solid var(--accent, var(--j-barclays));
+  border-radius: 3px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.35s ease;
+}
+.j-card-in.from-right { transform: translateX(60px); opacity: 0; }
+.j-card-in.from-left { transform: translateX(-60px); opacity: 0; }
+.j-card-in.to-left { transform: translateX(-60px); opacity: 0; }
+.j-card-in.to-right { transform: translateX(60px); opacity: 0; }
+.j-org { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 600 15px/1 var(--j-display); letter-spacing: 0.05em; color: var(--j-dim); }
+.j-org img { width: 18px; height: 18px; }
+.j-title { margin: 0 0 4px; font: 700 30px/1.02 var(--j-display); color: #fff; }
+.j-when { margin: 0 0 12px; font: 500 16px/1.2 var(--j-display); letter-spacing: 0.03em; color: var(--accent, var(--j-barclays)); }
+.j-card ul { margin: 0; padding-left: 18px; font-size: 16px; line-height: 1.45; }
+.j-card li { margin-bottom: 6px; }
+.j-card li::marker { color: var(--j-faint); }
+.j-card p.j-text { margin: 0 0 8px; font-size: 17px; line-height: 1.5; }
+.j-status { margin: 0 0 12px; font: 700 26px/1 var(--j-display); letter-spacing: 0.02em; color: var(--j-flame); font-variant-numeric: tabular-nums; }
+.j-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 15.5px; line-height: 1.4; }
+.j-facts dt { font: 600 14px/1.5 var(--j-display); letter-spacing: 0.04em; color: var(--j-dim); }
+.j-facts dd { margin: 0; }
+.j-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; padding: 0; list-style: none; }
+.j-tags li { margin: 0; padding: 3px 9px; border: 1px solid var(--j-edge); border-radius: 2px; font-size: 14px; }
+.j-card a { color: #9fdcff; pointer-events: auto; }
+.j-card.wide { width: min(620px, calc(100% - 48px)); }
+
+/* --- The fixed reading: a needle and the date, bottom middle. -------- */
+.j-reading { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); text-align: center; pointer-events: none; }
+.j-needle {
+  display: block; width: 2px; height: 26px; margin: 0 auto 8px;
+  background: linear-gradient(#fff, rgba(255, 255, 255, 0.2));
+}
+.j-date { display: inline-flex; margin-bottom: 18px; font: 800 52px/1 var(--j-display); letter-spacing: 0.01em; color: #fff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6); }
+.j-ch { position: relative; display: inline-block; overflow: hidden; height: 1em; }
+.j-ch span { display: block; }
+.j-ch .roll-up { animation: roll-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.j-ch .roll-down { animation: roll-down 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes roll-up { from { transform: translateY(70%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes roll-down { from { transform: translateY(-70%); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (max-width: 760px) {
+  .j-sky { top: 50px; left: 16px; right: 16px; height: 54px; }
+  .j-band-name { font-size: 11px; bottom: 17px; }
+  .j-year { font-size: 10px; }
+  .j-links { left: 16px; right: 16px; top: 14px; justify-content: space-between; font-size: 14px; }
+  .j-card { left: 16px; right: 16px; top: 118px; width: auto; }
+  .j-card.wide { width: auto; }
+  .j-card-in { padding: 14px 16px 12px; }
+  .j-title { font-size: 24px; }
+  .j-card ul { font-size: 14.5px; }
+  .j-card li:nth-child(n+3) { display: none; }
+  /* Small screens: keep the rocket in view, and keep "Today" short. */
+  .j-facts, .j-card .j-tags { display: none; }
+  .j-status { margin-bottom: 0; font-size: 22px; }
+  .j-card p.j-text { font-size: 15px; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  .j-facts { grid-template-columns: 1fr; gap: 0 0; font-size: 14.5px; }
+  .j-facts dd { margin-bottom: 4px; }
+  .j-date { font-size: 40px; margin-bottom: 14px; }
+  .j-hero { font-size: 54px; }
+  .j-sub { font-size: 16px; }
+}
+
+@media print {
+  .journey-ui, .j-spacer { display: none !important; }
+  html.journey #content { position: static; width: auto; height: auto; overflow: visible; clip: auto; clip-path: none; white-space: normal; }
+  html.journey .page-header { display: block; }
+}

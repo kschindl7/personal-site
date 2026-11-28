@@ -7,7 +7,7 @@ There is no build step. Everything is plain HTML, CSS, and JavaScript, and all o
 | Path | What it is |
 |---|---|
 | `/` | KyleGPT (`index.html`, `kylegpt/`) |
-| `/resume/` | The résumé as one plain page, in KyleGPT's look. It holds the site's content, and prints in black on white. |
+| `/resume/` | The résumé as a journey through time (see below), with a plain text view at `/resume/?view=text`. It holds the site's content, and prints in black on white. |
 | `/tavern/`, `/3d/` | Earlier versions of the site (the pixel-art and 3D taverns). Nothing in KyleGPT links to them, and they keep their own copy of the content. |
 
 ## Editing content
@@ -23,7 +23,17 @@ All of KyleGPT's text lives in `resume/index.html`: each `<section data-section=
 - `kylegpt/codeword.js`: a menu word drawn as glowing letters made of streaming code.
 - `kylegpt/menu.js`: the menu that forms in the rain, and the transition into and out of a section.
 - `kylegpt/runs.js`: the small shooter behind "other?" (see below).
-- `resume/`: the résumé page (`index.html`), its styles, and its faint rain (`rain.js`). The menu's links in `index.html` point at this page, so they still work without JavaScript.
+- `resume/`: the résumé page (`index.html`), the timeline (`journey.js`, `journey.css`), and the text view's styles and faint rain (`style.css`, `rain.js`). The menu's links in `index.html` point at this page, so they still work without JavaScript.
+
+### The résumé timeline
+
+`/resume/` is a journey through Kyle's career, read from the résumé text on the same page. Scrolling moves forward in time while the view stays put: the world (a launch range at night, ruled in years and months) slides right to left, the sky lightening from night in 2012 to dawn today. A fixed needle at the bottom middle shows the date; a card shows the role, milestone or launch reached; the sky view along the top shows both organizations, every role and launch, and where you are (click, drag, or use the arrow keys on it to travel).
+
+At each launch the date holds and scrolling drives the launch: countdown, ignition, liftoff, the climb, go-live. Each rocket carries its partner's mark and the Barclays eagle; Gap's drops a first stage (authorization & settlement) and GM's leaves a patent plaque on the pad. Everything is computed from the scroll position, so it plays identically backwards.
+
+- Roles come from each `.employer` / `.job`, organizations' colors from `data-color`, milestones from `[data-milestone]`, and launches from each `figure.launch`: `data-launch` (name), the `<time datetime>` (go-live), `data-color`, `data-logo` or `data-wordmark`, and optionally `data-stage1` or `data-plaque`.
+- Links: `/resume/#2016` starts in that year, `/resume/#gm` at that launch. `?view=text` shows the plain résumé; visitors who prefer reduced motion start there, with a link to the timeline.
+- The résumé text stays in the page for screen readers and printing.
 - `kylegpt/style.css`: the chat layout.
 
 URL options for working on the effect: `?progress=0` shows the long crack fully formed, `?progress=0.4` (any value up to 1) jumps that far into the shatter, `?seed=123` gives the same fracture every time, and `?view=menu` skips straight to the menu. Without a seed, every visit breaks differently: where the long crack runs and how it forks, where the impact lands, how many cracks burst out, how many later fractures follow and when, and how fast the glass comes apart. Visitors who prefer reduced motion get the cracks without the spreading, no falling shards, a still frame of the rain, and no screen jolt. The "Skip to plain résumé" link stays on screen the whole time, and old `/?view=page` links redirect to `/resume/`.

@@ -88,33 +88,9 @@ iframe { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border
   .job, li { break-inside: avoid; }
 }
 
-/* ---------------------------------------------------------------------------
-   Launches: a rocket made of code lifts off when the entry scrolls into
-   view (launch.js). The patch below it is the entry itself, and is all that
-   shows without JavaScript or on paper.
-   --------------------------------------------------------------------------- */
+/* Launches, in the text view: each one's details, set off from the role.
+   (The timeline view shows them as rocket launches; see journey.js.) */
 .launch { margin: 22px 0 8px; }
-.launch-stage {
-  position: relative; overflow: hidden;
-  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
-  background: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 18, 8, 0.75));
-}
-.launch-stage canvas { display: block; width: 100%; }
-.launch-term {
-  position: absolute; left: 14px; top: 12px; margin: 0;
-  font: 13px/1.6 var(--mono); color: #d8ffe4; white-space: pre-wrap; max-width: 58%;
-  pointer-events: none;
-}
-.launch-term .old { color: var(--dim); }
-.launch-again {
-  position: absolute; right: 12px; bottom: 40px;
-  min-height: 34px; padding: 5px 14px;
-  border: 1px solid rgba(31, 209, 106, 0.45); border-radius: 999px;
-  background: rgba(0, 0, 0, 0.6); color: var(--text); font: 13px var(--mono); cursor: pointer;
-}
-.launch-again:hover { background: rgba(31, 209, 106, 0.14); }
-.launch-again[hidden] { display: none; }
-
 .launch-patch { margin-top: 12px; padding-left: 14px; border-left: 2px solid rgba(31, 209, 106, 0.55); }
 .launch-name { margin: 0 0 6px; font: 600 15px/1.4 var(--mono); color: var(--strong); }
 .launch-patch dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
@@ -122,11 +98,9 @@ iframe { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border
 .launch-patch dd { margin: 0; }
 
 @media (max-width: 600px) {
-  .launch-term { font-size: 12px; max-width: 70%; }
   .launch-patch dl { grid-template-columns: 1fr; gap: 0; }
   .launch-patch dd { margin-bottom: 6px; }
 }
 @media print {
-  .launch-stage { display: none; }
   .launch-patch { border-left-color: #999; }
 }

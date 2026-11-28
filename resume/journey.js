@@ -1,0 +1,786 @@
+/*
+ * The résumé as a journey through time.
+ *
+ * Scrolling moves you forward month by month: the view stays put and the
+ * world (a launch range at night, ruled in years and months) slides right
+ * to left. A needle at the bottom middle shows the date you're at; a card
+ * shows the role, milestone or launch you've reached; the sky view at the
+ * top shows the whole career and where you are in it (click or drag it to
+ * travel). The sky lightens from night in 2012 toward dawn by today.
+ *
+ * At each launch the date holds on the launch month and your scrolling
+ * drives the launch itself: countdown, ignition, liftoff, the climb, the
+ * trail drifting away, go-live. Everything on screen is computed from the
+ * scroll position alone (including every puff of smoke), so scrolling
+ * backwards plays it exactly in reverse.
+ *
+ * All of it is read from the résumé on this page: roles from .employer /
+ * .job, launches from figure.launch, milestones from [data-milestone]. The
+ * text stays in the page for screen readers and printing. ?view=text shows
+ * the text; reduced motion starts there, with a link to the timeline.
+ */
+(function () {
+  'use strict';
+
+  const params = new URLSearchParams(location.search);
+  const html = document.documentElement;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ui = document.querySelector('.journey-ui');
+  const want = params.get('view');
+  if (!ui || !window.Path2D || want === 'text' || (reduced && want !== 'timeline')) {
+    html.classList.add('text-view');
+    return;
+  }
+  html.classList.add('journey');
+  ui.hidden = false;
+
+  // ---------------------------------------------------------------------------
+  // Time is measured in months from January 2012.
+
+  const Y0 = 2012;
+  const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const today = new Date();
+  const NOW = (today.getFullYear() - Y0) * 12 + today.getMonth() + 0.5;
+
+  function parseMonth(s) {
+    if (!s) return null;
+    if (/present/i.test(s)) return NOW;
+    let m = s.match(/(\d{4})-(\d{2})/);
+    if (m) return (+m[1] - Y0) * 12 + (+m[2] - 1);
+    m = s.match(/([A-Za-z]+)\.?\s+(\d{4})/);
+    if (m && MON[m[1].slice(0, 3).toLowerCase()] !== undefined) return (+m[2] - Y0) * 12 + MON[m[1].slice(0, 3).toLowerCase()];
+    return null;
+  }
+  function label(m) {
+    const k = Math.floor(m + 1e-6);
+    return SHORT[((k % 12) + 12) % 12] + ' ' + (Y0 + Math.floor(k / 12));
+  }
+
+  // ---------------------------------------------------------------------------
+  // What happened when, read from the résumé.
+
+  const orgs = [], roles = [], launches = [], milestones = [];
+  document.querySelectorAll('#content .employer').forEach(function (emp) {
+    const org = {
+      name: emp.querySelector('.org').textContent.trim(),
+      logo: (emp.querySelector('.org img') || {}).src || null,
+      color: emp.getAttribute('data-color') || '#8fa0c8', start: Infinity, end: -Infinity
+    };
+    emp.querySelectorAll('.job').forEach(function (job) {
+      const parts = (job.querySelector('.dates') || { textContent: '' }).textContent.split(/[–-]/);
+      const start = parseMonth(parts[0]), end = parts[1] ? parseMonth(parts[1]) : start + 4;
+      if (start === null) return;
+      roles.push({
+        org: org, title: job.querySelector('h4').textContent.trim(), dates: job.querySelector('.dates').textContent.trim(),
+        start: start, end: end === null ? start + 1 : end,
+        bullets: Array.prototype.map.call(job.querySelectorAll(':scope > ul > li'), function (li) { return li.textContent.trim(); })
+      });
+      org.start = Math.min(org.start, start); org.end = Math.max(org.end, end || start);
+    });
+    orgs.push(org);
+  });
+  orgs.sort(function (a, b) { return a.start - b.start; });
+  roles.sort(function (a, b) { return a.start - b.start; });
+
+  document.querySelectorAll('#content figure.launch').forEach(function (f) {
+    const t = f.querySelector('time');
+    const m = parseMonth(t && t.getAttribute('datetime'));
+    if (m === null) return;
+    const facts = [];
+    f.querySelectorAll('dt').forEach(function (dt) { facts.push([dt.textContent.trim(), dt.nextElementSibling.textContent.trim()]); });
+    launches.push({
+      name: f.getAttribute('data-launch'), m: m + 0.5, when: t.textContent.trim(),
+      color: f.getAttribute('data-color') || '#3b6fd8',
+      wordmark: f.getAttribute('data-wordmark'), logoSrc: f.getAttribute('data-logo'), wide: f.hasAttribute('data-logo-wide'),
+      stage1: f.getAttribute('data-stage1'), plaque: f.getAttribute('data-plaque'),
+      facts: facts.filter(function (x) { return x[0] !== 'Go-live'; })
+    });
+  });
+  launches.sort(function (a, b) { return a.m - b.m; });
+  document.querySelectorAll('#content [data-milestone]').forEach(function (el) {
+    const m = parseMonth(el.getAttribute('data-milestone'));
+    if (m !== null) milestones.push({ m: m + 0.5, title: el.getAttribute('data-title'), text: el.textContent.replace(/^[^:]*:\s*/, '').trim() });
+  });
+  const about = document.querySelector('#about > p');
+  const skills = Array.prototype.map.call(document.querySelectorAll('#content .skills li'), function (li) { return li.textContent.trim(); });
+  const interests = Array.prototype.map.call(document.querySelectorAll('#content .interests li'), function (li) { return li.textContent.trim(); });
+  const contact = document.querySelector('#about li:last-child');
+
+  const M0 = Math.floor(roles[0].start) - 1;           // a month before it all starts
+  const M1 = Math.max(NOW, launches.length ? launches[launches.length - 1].m + 2 : NOW);
+  const barclays = orgs.length > 1 ? orgs[1] : null;   // the move between organizations
+  const barclaysLogo = barclays && barclays.logo;
+
+  // ---------------------------------------------------------------------------
+  // Scroll → time. Moving months cost SPM px of scroll each; some moments
+  // hold the date still for a while (the intro, graduation, the move, each
+  // launch, and today) so there's room to take them in.
+
+  const SPM = 64;
+  const holds = [{ m: M0, len: 700, kind: 'intro' }];
+  milestones.forEach(function (x) { holds.push({ m: x.m, len: 650, kind: 'milestone', data: x }); });
+  if (barclays) holds.push({ m: barclays.start + 0.02, len: 900, kind: 'switch' });
+  launches.forEach(function (l) { holds.push({ m: l.m, len: 2800, kind: 'launch', data: l }); });
+  holds.push({ m: M1, len: 1100, kind: 'end' });
+  holds.sort(function (a, b) { return a.m - b.m; });
+  const segs = [];
+  let S = 0, cur = M0;
+  holds.forEach(function (h) {
+    if (h.m > cur) { segs.push({ kind: 'move', s0: S, s1: S + (h.m - cur) * SPM, m0: cur, m1: h.m }); S += (h.m - cur) * SPM; cur = h.m; }
+    segs.push({ kind: h.kind, s0: S, s1: S + h.len, m0: h.m, m1: h.m, data: h.data, hold: h }); S += h.len;
+  });
+  const TOTAL = S;
+  launches.forEach(function (l) { l.seg = segs.find(function (g) { return g.kind === 'launch' && g.data === l; }); });
+
+  function at(s) {
+    s = Math.max(0, Math.min(TOTAL, s));
+    let g = segs[segs.length - 1];
+    for (let i = 0; i < segs.length; i++) if (s <= segs[i].s1) { g = segs[i]; break; }
+    const u = g.s1 > g.s0 ? (s - g.s0) / (g.s1 - g.s0) : 0;
+    return { seg: g, u: u, m: g.m0 + (g.m1 - g.m0) * u };
+  }
+  function scrollFor(m) {
+    for (let i = 0; i < segs.length; i++) {
+      const g = segs[i];
+      if (g.kind === 'move' && m >= g.m0 && m <= g.m1) return g.s0 + (m - g.m0) * SPM;
+      if (g.kind !== 'move' && Math.abs(m - g.m0) < 1e-6) return g.s0;
+    }
+    return m <= M0 ? 0 : TOTAL;
+  }
+
+  const spacer = document.createElement('div');
+  spacer.className = 'j-spacer';
+  document.body.appendChild(spacer);
+
+  // ---------------------------------------------------------------------------
+  // Drawing helpers.
+
+  function rng(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function rgb(c, a) { return 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + (a === undefined ? 1 : a) + ')'; }
+  function ramp(stops, t) {
+    for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) {
+      const a = stops[i - 1], b = stops[i];
+      return mix(a[1], b[1], (t - a[0]) / (b[0] - a[0]));
+    }
+    return stops[stops.length - 1][1];
+  }
+  function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+  function smooth(x) { x = clamp01(x); return x * x * (3 - 2 * x); }
+  const DISPLAY = '"Big Shoulders Display", "Arial Narrow", sans-serif';
+
+  // The sky from deep night (2012) to a warm pre-dawn (today).
+  const SKY_TOP = [[0, hex('#02040b')], [0.55, hex('#060b22')], [1, hex('#121a44')]];
+  const SKY_MID = [[0, hex('#050a1a')], [0.55, hex('#0d1838')], [1, hex('#3b2d63')]];
+  const SKY_LOW = [[0, hex('#0a1330')], [0.55, hex('#1b2b5c')], [1, hex('#e4875a')]];
+
+  // A soft puff of smoke, drawn once and stamped many times.
+  const puff = document.createElement('canvas');
+  puff.width = puff.height = 64;
+  (function () {
+    const g = puff.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  })();
+  // Tinted copies: cool smoke, and smoke lit by the flame.
+  function tinted(color) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'); g.drawImage(puff, 0, 0);
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, 64, 64);
+    return c;
+  }
+  const puffCool = tinted('#8d97ad'), puffWarm = tinted('#ffc78a');
+
+  const images = {};
+  function img(src) {
+    if (!src) return null;
+    if (!images[src]) { const i = new Image(); i.src = src; i.onload = function () { dirty = true; }; images[src] = i; }
+    return images[src].complete && images[src].naturalWidth ? images[src] : null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Layout.
+
+  const cv = ui.querySelector('.j-world'), g = cv.getContext('2d');
+  let W = 0, H = 0, DPR = 1, GROUND = 0, WPM = 150, RH = 220, phone = false;
+  let stars = [], hills1 = [], hills2 = [];
+
+  function layout() {
+    W = window.innerWidth; H = window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 1.75);
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    phone = W < 760;
+    GROUND = Math.round(H * (phone ? 0.78 : 0.73));
+    WPM = phone ? 96 : 150;
+    RH = Math.round(Math.min(H * (phone ? 0.3 : 0.36), 300));
+    spacer.style.height = (TOTAL + H) + 'px';
+    const r = rng(7);
+    stars = [];
+    for (let i = 0; i < (phone ? 140 : 260); i++) stars.push({ x: r() * W * 3, y: r() * GROUND * 0.95, s: r() < 0.08 ? 1.6 : r() < 0.4 ? 1.1 : 0.7, tw: r() * 6.28 });
+    hills1 = []; hills2 = [];
+    for (let i = 0; i < 5; i++) { hills1.push([r() * 0.004 + 0.001, r() * 6.28, r()]); hills2.push([r() * 0.008 + 0.002, r() * 6.28, r()]); }
+    launches.forEach(function (l) { l.parts = smoke(l); });
+    dirty = true;
+  }
+
+  function ridge(spec, x, amp) {
+    let y = 0;
+    spec.forEach(function (k) { y += Math.sin(x * k[0] + k[1]) * (0.5 + k[2]); });
+    return y * amp;
+  }
+
+  // ---------------------------------------------------------------------------
+  // A launch, as a function of its progress p (0 to 1). Nothing here
+  // remembers anything, so any p can be drawn in any order.
+
+  const T_IGN = 0.16, T_LIFT = 0.25, T_GONE = 0.78;
+  const LAUNCH = {
+    // Height above the pad (px) at progress p.
+    alt: function (p) {
+      if (p <= T_LIFT) return 0;
+      const u = (p - T_LIFT) / (T_GONE - T_LIFT);
+      return Math.pow(u, 2.3) * (GROUND + RH * 1.6);
+    },
+    // Engine: 0 off to 1 full.
+    thrust: function (p, l) {
+      if (p < T_IGN) return 0;
+      if (p < T_LIFT) return smooth((p - T_IGN) / (T_LIFT - T_IGN)) * 0.85;
+      if (l.stage1) {
+        const us = T_LIFT + (T_GONE - T_LIFT) * 0.5;
+        if (p > us && p < us + 0.035) return 0;      // staging: a beat of silence
+      }
+      return p < T_GONE + 0.05 ? 1 : 0;
+    }
+  };
+  const SEP = T_LIFT + (T_GONE - T_LIFT) * 0.5;
+
+  // Smoke for one launch: each puff is born at a fixed progress, at the
+  // nozzle's position then, and drifts from there.
+  function smoke(l) {
+    const r = rng(l.name.length * 97 + 13), out = [];
+    const n = phone ? 260 : 420;
+    for (let i = 0; i < n; i++) {
+      const born = T_IGN + (T_GONE + 0.03 - T_IGN) * Math.pow(r(), 1.15);
+      const ground = born < T_LIFT + 0.06;
+      out.push({
+        born: born, ground: ground,
+        dx: (r() - 0.5) * RH * 0.08,
+        vx: ground ? (r() < 0.5 ? -1 : 1) * (0.4 + r() * 1.6) * RH * 4 : (r() - 0.5) * RH * 0.9,
+        vy: ground ? r() * RH * 0.9 : -(r() * RH * 0.5),
+        wind: RH * (0.4 + r() * 0.6),
+        r0: RH * (ground ? 0.05 : 0.03) * (0.6 + r() * 0.8), grow: RH * (ground ? 0.55 : 0.45) * (0.6 + r() * 0.8),
+        // Every puff has cleared by the time the launch is over.
+        life: Math.min(ground ? 0.35 + r() * 0.3 : 0.25 + r() * 0.25, 0.99 - born)
+      });
+    }
+    return out;
+  }
+
+  // The rocket's outline, in units of its height h; y = 0 at the nozzle exit.
+  function body(h) {
+    const b = h * 0.075, p = new Path2D();
+    p.moveTo(-b, -h * 0.06); p.lineTo(-b, -h * 0.8);
+    p.bezierCurveTo(-b, -h * 0.9, -b * 0.45, -h * 0.98, 0, -h);
+    p.bezierCurveTo(b * 0.45, -h * 0.98, b, -h * 0.9, b, -h * 0.8);
+    p.lineTo(b, -h * 0.06); p.closePath();
+    return p;
+  }
+
+  function drawRocket(x, base, h, l, part, rot, alpha) {
+    // part: 'whole' | 'upper' | 'booster'
+    const b = h * 0.075;
+    g.save();
+    g.translate(x, base); if (rot) g.rotate(rot);
+    g.globalAlpha = alpha === undefined ? 1 : alpha;
+    const clipTop = part === 'booster' ? -h * 0.45 : -h * 1.01, clipBot = part === 'upper' ? -h * 0.455 : h * 0.02;
+    g.save();
+    g.beginPath(); g.rect(-b * 3, clipTop, b * 6, clipBot - clipTop); g.clip();
+    // Fins, behind the body.
+    if (part !== 'upper') {
+      g.fillStyle = l.color;
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(s * b, -h * 0.27); g.lineTo(s * b * 2.1, -h * 0.07); g.lineTo(s * b * 2.1, 0); g.lineTo(s * b, -h * 0.06); g.closePath(); g.fill();
+      }
+      // Engine bell.
+      g.fillStyle = '#2c313c';
+      g.beginPath(); g.moveTo(-b * 0.55, -h * 0.065); g.lineTo(b * 0.55, -h * 0.065); g.lineTo(b * 0.75, 0); g.lineTo(-b * 0.75, 0); g.closePath(); g.fill();
+    } else {
+      g.fillStyle = '#2c313c';
+      g.beginPath(); g.moveTo(-b * 0.4, -h * 0.455); g.lineTo(b * 0.4, -h * 0.455); g.lineTo(b * 0.55, -h * 0.42); g.lineTo(-b * 0.55, -h * 0.42); g.closePath(); g.fill();
+    }
+    // The body: painted white, lit from the right.
+    const bp = body(h);
+    const gr = g.createLinearGradient(-b, 0, b, 0);
+    gr.addColorStop(0, '#7f889c'); gr.addColorStop(0.35, '#d9dee8'); gr.addColorStop(0.72, '#ffffff'); gr.addColorStop(1, '#b9c1d0');
+    g.fillStyle = gr; g.fill(bp);
+    // The partner's band below the nose, and the Barclays eagle above it.
+    g.save(); g.clip(bp);
+    g.fillStyle = l.color; g.fillRect(-b, -h * 0.79, b * 2, h * 0.045);
+    g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(-b, -h * 0.745, b * 2, h * 0.006);
+    if (l.stage1) { g.fillStyle = 'rgba(30,36,50,0.55)'; g.fillRect(-b, -h * 0.458, b * 2, h * 0.006); }
+    // Shading over everything painted on the body, so it reads as round.
+    const sh = g.createLinearGradient(-b, 0, b, 0);
+    sh.addColorStop(0, 'rgba(10,16,32,0.45)'); sh.addColorStop(0.4, 'rgba(10,16,32,0)'); sh.addColorStop(0.8, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(10,16,32,0.25)');
+    // The partner's mark, running up the body like a flight vehicle's.
+    const lx = 0, ly = -h * 0.58;
+    if (l.wordmark) {
+      g.save(); g.translate(lx, ly); g.rotate(-Math.PI / 2);
+      g.font = '800 ' + Math.round(b * 1.15) + 'px ' + DISPLAY;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = l.color; g.fillText(l.wordmark, 0, b * 0.04);
+      g.restore();
+    } else {
+      const im = img(l.logoSrc);
+      if (im) {
+        if (l.wide) {
+          g.save(); g.translate(lx, ly); g.rotate(-Math.PI / 2);
+          const w = h * 0.36; g.drawImage(im, -w / 2, -w / 2, w, w); g.restore();
+        } else { const w = b * 1.45; g.drawImage(im, lx - w / 2, ly - w / 2, w, w); }
+      }
+    }
+    const eagle = img(barclaysLogo);
+    if (eagle) { const w = b * 0.95; g.drawImage(eagle, -w / 2, -h * 0.865 - w / 2, w, w); }
+    g.fillStyle = sh; g.fillRect(-b, -h, b * 2, h);
+    g.restore();
+    g.restore();
+    g.restore();
+  }
+
+  function drawFlame(x, y, h, power, seed) {
+    if (power <= 0.01) return;
+    const len = h * (0.45 + 0.25 * power) * (0.9 + 0.1 * Math.sin(seed * 3.1));
+    const w = h * 0.075 * 0.9;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = power;
+    const gl = g.createRadialGradient(x, y + len * 0.15, 0, x, y + len * 0.15, h * 0.6);
+    gl.addColorStop(0, 'rgba(255,190,110,0.55)'); gl.addColorStop(1, 'rgba(255,120,40,0)');
+    g.fillStyle = gl; g.fillRect(x - h * 0.6, y - h * 0.45, h * 1.2, h * 1.2);
+    const fl = g.createLinearGradient(0, y, 0, y + len);
+    fl.addColorStop(0, 'rgba(255,255,255,1)'); fl.addColorStop(0.18, 'rgba(255,236,190,0.95)');
+    fl.addColorStop(0.5, 'rgba(255,160,70,0.7)'); fl.addColorStop(1, 'rgba(255,90,30,0)');
+    g.fillStyle = fl;
+    g.beginPath();
+    g.moveTo(x - w * 0.7, y);
+    g.quadraticCurveTo(x - w * 1.2, y + len * 0.35, x, y + len);
+    g.quadraticCurveTo(x + w * 1.2, y + len * 0.35, x + w * 0.7, y);
+    g.closePath(); g.fill();
+    g.restore();
+  }
+
+  function drawLaunch(l, x, p, clock) {
+    // Nothing from a launch goes below the ground line (the flame goes into
+    // the pad's flame trench).
+    g.save();
+    g.beginPath(); g.rect(x - W, -H, W * 2, GROUND + H + 1); g.clip();
+    drawLaunchInner(l, x, p, clock);
+    g.restore();
+  }
+
+  function drawLaunchInner(l, x, p, clock) {
+    const h = RH, alt = LAUNCH.alt(p), thrust = LAUNCH.thrust(p, l);
+    // Shaking on the pad, from ignition until it has cleared the tower.
+    const shake = thrust > 0 && alt < h * 0.6 ? Math.sin(p * 2900) * 1.6 * thrust : 0;
+
+    // The pad: a platform and a service tower.
+    g.fillStyle = '#121728';
+    g.fillRect(x - h * 0.45, GROUND - 6, h * 0.9, 6);
+    g.strokeStyle = 'rgba(150,165,200,0.35)'; g.lineWidth = 1.5;
+    const tx = x - h * 0.24, top = GROUND - h * 1.05;
+    g.beginPath();
+    g.moveTo(tx, GROUND - 6); g.lineTo(tx, top); g.moveTo(tx - h * 0.07, GROUND - 6); g.lineTo(tx - h * 0.07, top);
+    for (let y = GROUND - 6; y > top; y -= h * 0.07) { g.moveTo(tx - h * 0.07, y); g.lineTo(tx, y - h * 0.07); }
+    g.stroke();
+    // A red light on the tower top.
+    g.fillStyle = 'rgba(255,70,70,' + (0.5 + 0.5 * Math.sin(clock / 400)) + ')';
+    g.beginPath(); g.arc(tx - h * 0.035, top - 4, 2.2, 0, 6.28); g.fill();
+
+    // Ground lit by the engine while it's low.
+    if (thrust > 0) {
+      const k = thrust * clamp01(1 - alt / (GROUND * 0.9));
+      const gl = g.createRadialGradient(x, GROUND, 0, x, GROUND, h * 1.6);
+      gl.addColorStop(0, 'rgba(255,170,90,' + (0.55 * k) + ')'); gl.addColorStop(1, 'rgba(255,120,60,0)');
+      g.fillStyle = gl; g.fillRect(x - h * 1.6, GROUND - h * 1.6, h * 3.2, h * 1.9);
+    }
+
+    // Smoke: each puff from where the nozzle was when it was made.
+    const parts = l.parts;
+    for (let i = 0; i < parts.length; i++) {
+      const s = parts[i];
+      if (s.born > p) continue;
+      const a = p - s.born;
+      if (a > s.life) continue;
+      const k = a / s.life;
+      const ny = GROUND - LAUNCH.alt(s.born);
+      const ease = 1 - Math.exp(-a * 9);
+      const px = x + s.dx + s.vx * ease * 0.12 + s.wind * a * 1.4;
+      const py = ny - s.vy * ease * 0.25 + (s.ground ? 0 : h * 0.15 * a);
+      const r = s.r0 + s.grow * Math.sqrt(a);
+      const alpha = (1 - k) * (1 - k) * (s.ground ? 0.42 : 0.3);
+      g.globalAlpha = alpha;
+      const tex = a < 0.03 && thrust > 0 ? puffWarm : puffCool;
+      // Smoke on the pad rolls along the ground: wide and low.
+      if (s.ground) g.drawImage(tex, px - r * 1.4, GROUND - r * 1.1, r * 2.8, r * 1.4);
+      else g.drawImage(tex, px - r, py - r, r * 2, r * 2);
+    }
+    g.globalAlpha = 1;
+
+    // The rocket (and, for a two-stage launch, its booster after staging).
+    const base = GROUND - 6 - alt;
+    if (l.stage1 && p > SEP) {
+      const us = SEP, d = p - us;
+      const a0 = LAUNCH.alt(us), v = (LAUNCH.alt(us + 0.001) - a0) / 0.001;
+      const balt = a0 + v * d * 0.55 - (GROUND + h) * 9 * d * d;
+      const side = 1;
+      if (balt > -h * 2) drawRocket(x + side * h * 1.2 * d * 3, GROUND - 6 - balt, h, l, 'booster', side * d * 7, clamp01(1 - d * 4));
+      if (base > -h * 0.2) {
+        drawFlame(x, base - h * 0.42, h * 0.6, thrust, p * 300);
+        drawRocket(x, base, h, l, 'upper');
+      }
+    } else if (base > -h * 0.2) {
+      drawFlame(x + shake, base, h, thrust, p * 300);
+      drawRocket(x + shake, base, h, l, 'whole');
+    }
+
+    // After launch: a scorch mark, and for GM, a small plaque.
+    if (p > T_LIFT + 0.05) {
+      const k = clamp01((p - T_LIFT - 0.05) * 6);
+      g.fillStyle = 'rgba(0,0,0,' + (0.45 * k) + ')';
+      g.beginPath(); g.ellipse(x, GROUND - 3, h * 0.3, 4, 0, 0, 6.28); g.fill();
+    }
+    if (l.plaque && p > T_GONE) {
+      const k = smooth((p - T_GONE) / 0.08);
+      g.globalAlpha = k;
+      g.fillStyle = 'rgba(255,190,110,0.12)'; g.strokeStyle = 'rgba(255,190,110,0.75)';
+      g.fillRect(x + h * 0.12, GROUND - 32, h * 0.62, 22); g.strokeRect(x + h * 0.12 + 0.5, GROUND - 31.5, h * 0.62, 22);
+      g.fillStyle = '#ffd7a3'; g.font = '600 13px ' + DISPLAY; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(l.plaque, x + h * 0.43, GROUND - 21);
+      g.globalAlpha = 1;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // The world, drawn for the current month m (and launch progress, if any).
+
+  function draw(st, clock) {
+    const m = st.m, t = clamp01((m - M0) / (M1 - M0));
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const cx = W / 2;
+    const X = function (mm) { return cx + (mm - m) * WPM; };
+
+    // Sky.
+    const sky = g.createLinearGradient(0, 0, 0, GROUND);
+    sky.addColorStop(0, rgb(ramp(SKY_TOP, t))); sky.addColorStop(0.62, rgb(ramp(SKY_MID, t))); sky.addColorStop(1, rgb(ramp(SKY_LOW, t)));
+    g.fillStyle = sky; g.fillRect(0, 0, W, GROUND);
+
+    // Stars, very slow, fading as dawn comes.
+    const sa = 1 - 0.85 * t * t, off = m * WPM * 0.04, sw = W * 3;
+    g.fillStyle = '#fff';
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      let x = (s.x - off) % sw; if (x < 0) x += sw;
+      if (x > W) continue;
+      g.globalAlpha = sa * (0.45 + 0.4 * Math.sin(clock / 900 + s.tw)) * (1 - s.y / GROUND * 0.5);
+      g.fillRect(x, s.y, s.s, s.s);
+    }
+    g.globalAlpha = 1;
+
+    // Two ridgelines at different depths.
+    const lowSky = ramp(SKY_LOW, t);
+    [[hills1, 0.18, GROUND * 0.16, 0.42, mix(lowSky, [8, 12, 26], 0.55)], [hills2, 0.45, GROUND * 0.09, 0.18, mix(lowSky, [5, 8, 18], 0.8)]].forEach(function (L) {
+      const o = m * WPM * L[1];
+      g.fillStyle = rgb(L[4]);
+      g.beginPath(); g.moveTo(0, GROUND);
+      for (let x = 0; x <= W + 8; x += 8) g.lineTo(x, GROUND - L[2] * (0.55 + 0.45 * Math.sin(0)) - ridge(L[0], x + o, L[2] * L[3]) - L[2] * 0.35);
+      g.lineTo(W, GROUND); g.closePath(); g.fill();
+    });
+
+    // Ground.
+    const grd = g.createLinearGradient(0, GROUND, 0, H);
+    grd.addColorStop(0, '#0a0f1f'); grd.addColorStop(1, '#03050b');
+    g.fillStyle = grd; g.fillRect(0, GROUND, W, H - GROUND);
+
+    // The ground line, in each organization's color.
+    orgs.forEach(function (o) {
+      const a = Math.max(0, X(o.start)), b = Math.min(W, X(Math.min(o.end, M1)));
+      if (b <= a) return;
+      g.fillStyle = o.color; g.globalAlpha = 0.9; g.fillRect(a, GROUND, b - a, 2); g.globalAlpha = 1;
+    });
+
+    // The ruler: months and years.
+    g.textBaseline = 'top'; g.textAlign = 'left';
+    const first = Math.floor(m - cx / WPM) - 1, last = Math.ceil(m + cx / WPM) + 1;
+    for (let k = first; k <= last; k++) {
+      const x = X(k), jan = ((k % 12) + 12) % 12 === 0;
+      g.fillStyle = jan ? 'rgba(220,228,245,0.55)' : 'rgba(170,185,220,0.22)';
+      g.fillRect(x, GROUND + 2, 1, jan ? 18 : 6);
+      if (jan) {
+        g.font = '700 ' + (phone ? 22 : 30) + 'px ' + DISPLAY;
+        g.fillStyle = 'rgba(220,228,245,0.32)';
+        g.fillText(String(Y0 + Math.floor(k / 12)), x + 6, GROUND + 8);
+      }
+    }
+
+    // Role posts: a thin mast and a flag with the title.
+    g.font = '600 ' + (phone ? 12 : 14) + 'px ' + DISPLAY;
+    roles.forEach(function (r) {
+      const x = X(r.start);
+      if (x < -300 || x > W + 40) return;
+      const past = m >= r.start;
+      g.fillStyle = past ? rgb(hex(r.org.color), 0.9) : 'rgba(170,185,220,0.4)';
+      g.fillRect(x, GROUND - 74, 1.5, 74);
+      g.globalAlpha = past ? 1 : 0.6;
+      const tw = g.measureText(r.title).width;
+      g.fillStyle = 'rgba(9,13,31,0.8)'; g.fillRect(x + 1.5, GROUND - 74, tw + 14, 20);
+      g.fillStyle = past ? '#fff' : '#b8c2dc'; g.textBaseline = 'middle';
+      g.fillText(r.title, x + 8, GROUND - 64);
+      g.globalAlpha = 1;
+    });
+
+    // Milestones and the move between organizations: signposts.
+    function sign(x, text, logo, color) {
+      if (x < -320 || x > W + 40) return;
+      g.fillStyle = 'rgba(200,210,235,0.5)'; g.fillRect(x - 1, GROUND - 120, 2, 120);
+      g.font = '700 ' + (phone ? 15 : 18) + 'px ' + DISPLAY;
+      const tw = g.measureText(text).width + (logo ? 26 : 0) + 22;
+      g.fillStyle = 'rgba(12,17,38,0.92)'; g.fillRect(x - tw / 2, GROUND - 150, tw, 32);
+      g.fillStyle = color; g.fillRect(x - tw / 2, GROUND - 150, tw, 3);
+      const im = img(logo);
+      let tx = x - tw / 2 + 11;
+      if (im) { g.drawImage(im, tx, GROUND - 141, 18, 18); tx += 26; }
+      g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'left';
+      g.fillText(text, tx, GROUND - 132);
+    }
+    if (orgs[0]) sign(X(orgs[0].start), orgs[0].name, orgs[0].logo, orgs[0].color);
+    if (barclays) sign(X(barclays.start), barclays.name, barclays.logo, barclays.color);
+    milestones.forEach(function (ms) { sign(X(ms.m), 'University of Delaware', null, '#c9a227'); });
+
+    // Launches: on the pad before, launching during, gone after.
+    launches.forEach(function (l) {
+      const x = X(l.m);
+      if (x < -RH * 2 || x > W + RH * 2) return;
+      let p = 0;
+      if (st.seg.kind === 'launch' && st.seg.data === l) p = st.u;
+      else if (m > l.m) p = 1;
+      drawLaunch(l, x, p, clock);
+    });
+
+    // The needle's foot on the ground.
+    g.fillStyle = '#fff';
+    g.beginPath(); g.moveTo(cx - 6, H); g.lineTo(cx, H - 6); g.lineTo(cx + 6, H); g.fill();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Text: the card, the date, the sky view.
+
+  const cardBox = ui.querySelector('.j-card');
+  const dateEl = ui.querySelector('.j-date');
+  const intro = ui.querySelector('.j-intro');
+  let cardKey = null, cardIndex = -1, statusEl = null;
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function cardFor(st) {
+    const k = st.seg.kind;
+    if (k === 'intro' && st.u < 0.85) return null;
+    if (k === 'launch') { const l = st.seg.data; return { key: 'launch:' + l.name, order: l.m, accent: l.color, wide: false, launch: l }; }
+    if (k === 'milestone') { const ms = st.seg.data; return { key: 'ms', order: ms.m, accent: '#c9a227', ms: ms }; }
+    if (k === 'switch') return { key: 'switch', order: barclays.start, accent: barclays.color, sw: true };
+    if (k === 'end') return { key: 'end', order: M1 + 1, accent: '#ffb25e', end: true, wide: true };
+    let role = null;
+    for (let i = 0; i < roles.length; i++) if (roles[i].start <= st.m + 1e-6) role = roles[i];
+    if (!role) return null;
+    return { key: 'role:' + role.title, order: role.start, accent: role.org.color, role: role };
+  }
+
+  function renderCard(c) {
+    if (c.role) {
+      const r = c.role;
+      return '<p class="j-org">' + (r.org.logo ? '<img src="' + esc(r.org.logo) + '" alt="">' : '') + esc(r.org.name) + '</p>' +
+        '<h3 class="j-title">' + esc(r.title) + '</h3><p class="j-when">' + esc(r.dates) + '</p>' +
+        (r.bullets.length ? '<ul>' + r.bullets.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' : '');
+    }
+    if (c.launch) {
+      const l = c.launch;
+      return '<p class="j-org">' + (barclaysLogo ? '<img src="' + esc(barclaysLogo) + '" alt="">' : '') + 'Barclays and ' + esc(l.name) + '</p>' +
+        '<h3 class="j-title">' + esc(l.name) + ' launch</h3><p class="j-status"></p>' +
+        '<dl class="j-facts">' + l.facts.map(function (f) { return '<dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd>'; }).join('') + '</dl>';
+    }
+    if (c.ms) return '<p class="j-org">Milestone</p><h3 class="j-title">' + esc(c.ms.title) + '</h3><p class="j-text">' + esc(c.ms.text) + '</p>';
+    if (c.sw) {
+      const yrs = Math.round((barclays.start - orgs[0].start) / 12);
+      const n = roles.filter(function (r) { return r.org === orgs[0]; }).length;
+      const words = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+      return '<p class="j-org">' + (barclays.logo ? '<img src="' + esc(barclays.logo) + '" alt="">' : '') + 'A new organization</p>' +
+        '<h3 class="j-title">From ' + esc(orgs[0].name) + ' to ' + esc(barclays.name) + '</h3><p class="j-when">' + esc(label(barclays.start)) + '</p>' +
+        '<p class="j-text">After ' + yrs + ' years and ' + (words[n] || n) + ' roles at ' + esc(orgs[0].name) + ', on to cobrand card launches at ' + esc(barclays.name) + '.</p>';
+    }
+    if (c.end) {
+      return '<p class="j-org">Today</p><h3 class="j-title">' + esc(roles[roles.length - 1].title) + ', ' + esc(roles[roles.length - 1].org.name) + '</h3>' +
+        (about ? '<p class="j-text">' + esc(about.textContent.trim()) + '</p>' : '') +
+        (skills.length ? '<ul class="j-tags">' + skills.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>' : '') +
+        (interests.length ? '<p class="j-text"><em>Away from work:</em> ' + esc(interests.join(', ')) + '.</p>' : '') +
+        (contact ? '<p class="j-text">' + contact.innerHTML.replace(/<strong>.*?<\/strong>\s*/, '') + '</p>' : '');
+    }
+    return '';
+  }
+
+  function setCard(c) {
+    const key = c ? c.key : null;
+    if (key === cardKey) return;
+    const forward = !c || !cardKey ? true : c.order >= cardIndex;
+    const old = cardBox.querySelector('.j-card-in:not(.leaving)');
+    if (old) {
+      old.classList.add('leaving', forward ? 'to-left' : 'to-right');
+      setTimeout(function () { old.remove(); }, 450);
+    }
+    cardKey = key; statusEl = null;
+    if (!c) return;
+    cardIndex = c.order;
+    cardBox.classList.toggle('wide', !!c.wide);
+    const el = document.createElement('div');
+    el.className = 'j-card-in ' + (forward ? 'from-right' : 'from-left');
+    el.style.setProperty('--accent', c.accent);
+    el.innerHTML = renderCard(c);
+    cardBox.appendChild(el);
+    statusEl = el.querySelector('.j-status');
+    requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.remove('from-right', 'from-left'); }); });
+  }
+
+  // The launch status line, from countdown to go-live.
+  function status(l, p) {
+    if (p < T_IGN) { const s = Math.ceil(10 * (1 - p / T_IGN)); return 'T−' + (s < 10 ? '0' : '') + s; }
+    if (p < T_LIFT) return 'Ignition';
+    if (l.stage1 && p > SEP - 0.02 && p < SEP + 0.08) return 'Stage 1 complete: ' + l.stage1.toLowerCase();
+    if (p < T_GONE) return 'Liftoff';
+    return 'Live: ' + l.when;
+  }
+
+  // The date, one character at a time, each rolling in the direction of travel.
+  let shown = '';
+  function setDate(text, forward) {
+    if (text === shown) return;
+    const prev = shown; shown = text;
+    if (dateEl.children.length !== text.length) {
+      dateEl.innerHTML = '';
+      for (let i = 0; i < text.length; i++) { const c = document.createElement('span'); c.className = 'j-ch'; c.innerHTML = '<span></span>'; dateEl.appendChild(c); }
+    }
+    for (let i = 0; i < text.length; i++) {
+      if (prev[i] === text[i]) continue;
+      const slot = dateEl.children[i];
+      const s = document.createElement('span');
+      s.textContent = text[i] === ' ' ? ' ' : text[i];
+      if (prev) s.className = forward ? 'roll-up' : 'roll-down';
+      slot.innerHTML = ''; slot.appendChild(s);
+    }
+  }
+
+  // Sky view.
+  const sky = ui.querySelector('.j-sky'), track = ui.querySelector('.j-sky-track');
+  const pct = function (mm) { return ((mm - M0) / (M1 - M0) * 100).toFixed(3) + '%'; };
+  (function buildSky() {
+    let h = '';
+    orgs.forEach(function (o) {
+      h += '<div class="j-band" style="left:' + pct(o.start) + ';width:calc(' + pct(Math.min(o.end, M1)) + ' - ' + pct(o.start) + ');background:' + o.color + '">' +
+        '<span class="j-band-name">' + (o.logo ? '<img src="' + esc(o.logo) + '" alt="">' : '') + esc(o.name) + '</span></div>';
+    });
+    roles.forEach(function (r) { h += '<div class="j-role" style="left:' + pct(r.start) + '" title="' + esc(r.title) + '"></div>'; });
+    launches.forEach(function (l) { h += '<div class="j-launch" style="left:' + pct(l.m) + '" title="' + esc(l.name) + ' launch"></div>'; });
+    for (let y = Y0 + 1; (y - Y0) * 12 < M1; y += phone ? 3 : 2) h += '<span class="j-year" style="left:' + pct((y - Y0) * 12) + '">' + y + '</span>';
+    h += '<div class="j-now"></div>';
+    track.innerHTML = h;
+  })();
+  const nowEl = track.querySelector('.j-now');
+  sky.setAttribute('aria-valuemin', '0'); sky.setAttribute('aria-valuemax', '100');
+
+  function seekTo(clientX, smoothly) {
+    const r = track.getBoundingClientRect();
+    const mm = M0 + clamp01((clientX - r.left) / r.width) * (M1 - M0);
+    window.scrollTo({ top: scrollFor(mm), behavior: smoothly ? 'smooth' : 'auto' });
+  }
+  let dragging = false;
+  sky.addEventListener('pointerdown', function (e) { dragging = true; sky.setPointerCapture(e.pointerId); seekTo(e.clientX, false); });
+  sky.addEventListener('pointermove', function (e) { if (dragging) seekTo(e.clientX, false); });
+  sky.addEventListener('pointerup', function () { dragging = false; });
+  // Keys on the sky view: jump between roles and launches.
+  const stops = roles.map(function (r) { return r.start; }).concat(launches.map(function (l) { return l.m; }), [M0, M1]).sort(function (a, b) { return a - b; });
+  sky.addEventListener('keydown', function (e) {
+    const m = at(window.scrollY).m;
+    let target = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') target = stops.find(function (x) { return x > m + 0.01; });
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') target = stops.slice().reverse().find(function (x) { return x < m - 0.01; });
+    if (e.key === 'Home') target = M0;
+    if (e.key === 'End') target = M1;
+    if (target === undefined || target === null) return;
+    e.preventDefault();
+    window.scrollTo({ top: scrollFor(target), behavior: 'smooth' });
+  });
+
+  // Sideways scrolling (trackpads, shift+wheel) and the arrow keys travel too.
+  window.addEventListener('wheel', function (e) {
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); window.scrollBy(0, e.deltaX); }
+  }, { passive: false });
+  window.addEventListener('keydown', function (e) {
+    if (document.activeElement === sky) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); window.scrollBy({ top: 160, behavior: 'smooth' }); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); window.scrollBy({ top: -160, behavior: 'smooth' }); }
+  });
+
+  // ---------------------------------------------------------------------------
+
+  let dirty = true, lastS = -1, lastM = null;
+  function frame(clock) {
+    const s = window.scrollY;
+    const st = at(s);
+    const moved = s !== lastS;
+    // The world redraws when you travel, and gently for the stars and the
+    // tower light even when you don't.
+    draw(st, clock);
+    if (moved || dirty) {
+      const forward = lastS < 0 || s >= lastS;
+      setDate(label(st.m), forward);
+      setCard(cardFor(st));
+      nowEl.style.left = pct(st.m);
+      sky.setAttribute('aria-valuenow', Math.round((st.m - M0) / (M1 - M0) * 100));
+      sky.setAttribute('aria-valuetext', label(st.m));
+      // The intro fades as you set off.
+      const iu = st.seg.kind === 'intro' ? st.u : 1;
+      intro.style.opacity = (1 - smooth(iu / 0.8)).toFixed(3);
+      intro.style.transform = 'translate(calc(-50% - ' + (smooth(iu) * 120).toFixed(1) + 'px), -50%)';
+      lastS = s; dirty = false; lastM = st.m;
+    }
+    if (statusEl && st.seg.kind === 'launch') statusEl.textContent = status(st.seg.data, st.u);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', layout);
+  layout();
+  // Start where a link says (#2016, #gap...), else at the beginning. This
+  // waits for the page to load, after the browser's own jump to the
+  // (hidden) element with that id.
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  function jump() {
+    const hsh = decodeURIComponent(location.hash.slice(1));
+    let m = null;
+    if (/^\d{4}$/.test(hsh)) m = (+hsh - Y0) * 12;
+    const l = launches.find(function (x) { return x.name.toLowerCase() === hsh.toLowerCase(); });
+    if (l) m = l.m;
+    if (m !== null) window.scrollTo(0, scrollFor(m) + (l ? 1 : 0));
+  }
+  if (document.readyState === 'complete') setTimeout(jump, 0);
+  else window.addEventListener('load', function () { setTimeout(jump, 0); });
+  window.addEventListener('hashchange', jump);
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(function () { dirty = true; });
+  requestAnimationFrame(frame);
+})();
