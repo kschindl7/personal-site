@@ -240,6 +240,14 @@ body.shattered .app { visibility: hidden; }
 .rain-page-body .org .logo { flex: none; width: 24px; height: 24px; }
 .rain-page-body .place { margin: 2px 0 6px 34px; font: 13px/1.5 var(--mono); color: #8db398; }
 .rain-page-body .employer .job { margin-left: 34px; }
+/* A launch's details (the rocket itself plays on the résumé page). */
+.rain-page-body .launch { margin: 16px 0; }
+.rain-page-body .launch-patch { padding-left: 14px; border-left: 2px solid rgba(31, 209, 106, 0.55); }
+.rain-page-body .launch-name { margin: 0 0 6px; font: 600 15px/1.4 var(--mono); color: #f1f6f2; }
+.rain-page-body .launch-patch dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.rain-page-body .launch-patch dt { font: 13px/1.6 var(--mono); color: #8db398; }
+.rain-page-body .launch-patch dd { margin: 0; }
+@media (max-width: 600px) { .rain-page-body .launch-patch dl { grid-template-columns: 1fr; gap: 0; } }
 .rain-page-body .skills, .rain-page-body .interests { columns: 2 220px; column-gap: 32px; max-width: none; }
 .rain-page-body .skills li, .rain-page-body .interests li { break-inside: avoid; }
 @media (max-width: 600px) {
