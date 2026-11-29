@@ -123,6 +123,28 @@ html.journey #content {
 .j-card a { color: #9fdcff; pointer-events: auto; }
 .j-card.wide { width: min(620px, calc(100% - 48px)); }
 
+/* --- Badges on the anchor line (journey.js places them). -------------- */
+.j-alogo {
+  position: absolute; left: 0; top: 0; width: 30px; height: 30px;
+  display: grid; place-items: center; border-radius: 50%;
+  background: #070b18; border: 1.5px solid var(--c);
+  box-shadow: 0 0 14px rgba(0, 0, 0, 0.6); pointer-events: none;
+  transition: opacity 0.2s;
+}
+.j-alogo img { width: 17px; height: 17px; }
+
+/* --- The opening screen: the current role. ---------------------------- */
+.j-now-org { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; font: 600 19px/1 var(--j-display); letter-spacing: 0.04em; color: var(--j-dim); }
+.j-now-org img { width: 22px; height: 22px; }
+.j-intro .j-hero { font-size: clamp(44px, 7.4vw, 100px); }
+
+/* --- During the launch scene the card sits top centre, clear of the rockets. */
+.j-card.scene { left: 50%; transform: translateX(-50%); top: 100px; width: min(640px, calc(100% - 48px)); }
+.j-card.scene .j-card-in { padding: 14px 20px; }
+.j-card.scene .j-title { display: inline-block; margin-right: 14px; }
+.j-card.scene .j-status { display: inline-block; margin: 0 0 10px; }
+.j-card.scene .j-facts { font-size: 15px; }
+
 /* --- The fixed reading: a needle and the date, bottom middle. -------- */
 .j-reading { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); text-align: center; pointer-events: none; }
 .j-needle {
@@ -156,6 +178,11 @@ html.journey #content {
   .j-facts { grid-template-columns: 1fr; gap: 0 0; font-size: 14.5px; }
   .j-facts dd { margin-bottom: 4px; }
   .j-date { font-size: 40px; margin-bottom: 14px; }
+  .j-alogo { width: 24px; height: 24px; }
+  .j-alogo img { width: 14px; height: 14px; }
+  .j-card.scene { left: 16px; right: 16px; transform: none; width: auto; top: 118px; }
+  .j-card.scene .j-title { display: block; }
+  .j-now-org { font-size: 15px; }
   .j-hero { font-size: 54px; }
   .j-sub { font-size: 16px; }
 }

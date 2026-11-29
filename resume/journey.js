@@ -107,7 +107,7 @@
   const interests = Array.prototype.map.call(document.querySelectorAll('#content .interests li'), function (li) { return li.textContent.trim(); });
   const contact = document.querySelector('#about li:last-child');
 
-  const M0 = Math.floor(roles[0].start) - 1;           // a month before it all starts
+  const M0 = Math.floor(roles[0].start) - 3;           // a little before it all starts, so the opening is clear
   const M1 = Math.max(NOW, launches.length ? launches[launches.length - 1].m + 2 : NOW);
   // Which way time runs as you scroll: oldest first (1), or newest first
   // (-1), like a résumé. ?order= sets it; otherwise the visitor's last choice.
@@ -119,43 +119,93 @@
   const barclaysLogo = barclays && barclays.logo;
 
   // ---------------------------------------------------------------------------
-  // Scroll → time. Moving months cost SPM px of scroll each; some moments
-  // hold the date still for a while (the intro, graduation, the move, each
-  // launch, and today) so there's room to take them in.
+  // Scroll → time and place. Moving a month costs SPM px of scroll. Some
+  // moments hold still so there's room to take them in: the opening (the
+  // current role), graduation, the move between organizations, and the end.
+  //
+  // The launches are one scene. The four pads stand side by side (the years
+  // between them are squeezed together on the ground), so as you arrive the
+  // group slides in and stops, centred. Then each stretch of scrolling
+  // launches the next rocket, in the order you're travelling, and the date
+  // steps to that launch.
 
   const SPM = 64;
-  // Newest first opens on today and ends where it all began.
-  const holds = [{ m: START, len: 700, kind: 'intro', pr: 0 }];
-  milestones.forEach(function (x) { holds.push({ m: x.m, len: 650, kind: 'milestone', data: x, pr: 1 }); });
-  if (barclays) holds.push({ m: barclays.start + 0.02, len: 900, kind: 'switch', pr: 1 });
-  launches.forEach(function (l) { holds.push({ m: l.m, len: 2800, kind: 'launch', data: l, pr: 1 }); });
-  holds.push({ m: M1, len: 1100, kind: 'end', pr: DIR > 0 ? 2 : 1 });
-  if (DIR < 0) holds.push({ m: M0, len: 900, kind: 'origin', pr: 2 });
-  holds.sort(function (a, b) { return DIR * (a.m - b.m) || a.pr - b.pr; });
-  const segs = [];
-  let S = 0, cur = START;
-  holds.forEach(function (h) {
-    if (DIR * (h.m - cur) > 0) {
-      const len = Math.abs(h.m - cur) * SPM;
-      segs.push({ kind: 'move', s0: S, s1: S + len, m0: cur, m1: h.m }); S += len; cur = h.m;
+  const LORD = DIR > 0 ? launches.slice() : launches.slice().reverse();   // launches in travel order
+  const LA = launches.length ? launches[0].m : 0, LZ = launches.length ? launches[launches.length - 1].m : 0;
+  const PER_LAUNCH = 2300, GLIDE = 900;
+  let SP = 240;                     // px between pads; set by layout()
+
+  // World x (px) of a month. Between the first and last launch, each gap
+  // between launches is squeezed to SP.
+  function XW(mm) {
+    if (!launches.length || mm <= LA) return mm * WPM;
+    const n = launches.length;
+    if (mm >= LZ) return LA * WPM + (n - 1) * SP + (mm - LZ) * WPM;
+    for (let i = 0; i < n - 1; i++) {
+      const a = launches[i].m, b = launches[i + 1].m;
+      if (mm <= b) return LA * WPM + i * SP + (mm - a) / (b - a) * SP;
     }
-    segs.push({ kind: h.kind, s0: S, s1: S + h.len, m0: h.m, m1: h.m, data: h.data, hold: h }); S += h.len;
-  });
-  const TOTAL = S;
-  launches.forEach(function (l) { l.seg = segs.find(function (g) { return g.kind === 'launch' && g.data === l; }); });
+    return LZ * WPM;
+  }
+  const inSpan = function (mm) { return launches.length > 1 && mm > LA + 1e-6 && mm < LZ - 1e-6; };
+
+  let segs = [], TOTAL = 0, sceneSeg = null;
+  function buildSegs() {
+    const stops = [{ m: START, len: 760, kind: 'intro', pr: 0 }];
+    milestones.forEach(function (x) { stops.push({ m: x.m, len: 650, kind: 'milestone', data: x, pr: 1 }); });
+    if (barclays) stops.push({ m: barclays.start + 0.02, len: 900, kind: 'switch', pr: 1 });
+    if (launches.length) stops.push({ m: LORD[0].m, kind: 'scene', pr: 1 });
+    if (DIR > 0) stops.push({ m: M1, len: 1100, kind: 'end', pr: 2 });
+    else stops.push({ m: M0, len: 1100, kind: 'origin', pr: 2 });
+    stops.sort(function (a, b) { return DIR * (a.m - b.m) || a.pr - b.pr; });
+    segs = []; sceneSeg = null;
+    let S = 0, cur = START;
+    const push = function (g) { g.i = segs.length; g.s0 = S; g.s1 = S + g.len; S += g.len; segs.push(g); };
+    stops.forEach(function (h) {
+      if (DIR * (h.m - cur) > 0) { push({ kind: 'move', len: Math.abs(h.m - cur) * SPM, m0: cur, m1: h.m }); cur = h.m; }
+      if (h.kind !== 'scene') { push({ kind: h.kind, len: h.len, m0: h.m, m1: h.m, x0: XW(h.m), x1: XW(h.m), data: h.data }); return; }
+      // The launch scene: glide in until the group is centred, launch them
+      // one by one, then glide on past the last pad.
+      const xc = (XW(LA) + XW(LZ)) / 2, first = LORD[0], last = LORD[LORD.length - 1];
+      push({ kind: 'glide', len: GLIDE, m0: first.m, m1: first.m, x0: XW(first.m), x1: xc });
+      push({ kind: 'scene', len: PER_LAUNCH * LORD.length, m0: first.m, m1: last.m, x0: xc, x1: xc });
+      sceneSeg = segs[segs.length - 1];
+      push({ kind: 'glide', len: GLIDE, m0: last.m, m1: last.m, x0: xc, x1: XW(last.m) });
+      cur = last.m;
+    });
+    TOTAL = S;
+  }
 
   function at(s) {
     s = Math.max(0, Math.min(TOTAL, s));
     let g = segs[segs.length - 1];
     for (let i = 0; i < segs.length; i++) if (s <= segs[i].s1) { g = segs[i]; break; }
     const u = g.s1 > g.s0 ? (s - g.s0) / (g.s1 - g.s0) : 0;
-    return { seg: g, u: u, m: g.m0 + (g.m1 - g.m0) * u };
+    const st = { seg: g, u: u, m: g.m0 + (g.m1 - g.m0) * u };
+    st.cam = g.kind === 'move' ? XW(st.m) : g.x0 + (g.x1 - g.x0) * u;
+    if (g.kind === 'scene') {
+      // Which launch is up, and the date is its date.
+      st.k = Math.min(LORD.length - 1, Math.floor(u * LORD.length));
+      st.m = LORD[st.k].m;
+    }
+    return st;
+  }
+  // How far along launch l is (0 on the pad, 1 gone), at state st.
+  function progressOf(l, st) {
+    if (!sceneSeg) return 0;
+    if (st.seg === sceneSeg) return clamp01(st.u * LORD.length - LORD.indexOf(l));
+    return st.seg.i > sceneSeg.i ? 1 : 0;
   }
   function scrollFor(m) {
+    if (sceneSeg) {
+      const j = LORD.findIndex(function (l) { return Math.abs(l.m - m) < 1e-6; });
+      if (j >= 0) return sceneSeg.s0 + j * PER_LAUNCH + 1;
+      if (inSpan(m)) return sceneSeg.s0;
+    }
     for (let i = 0; i < segs.length; i++) {
       const g = segs[i];
       if (g.kind === 'move' && m >= Math.min(g.m0, g.m1) && m <= Math.max(g.m0, g.m1)) return g.s0 + Math.abs(m - g.m0) * SPM;
-      if (g.kind !== 'move' && Math.abs(m - g.m0) < 1e-6) return g.s0;
+      if (g.kind !== 'move' && g.kind !== 'glide' && g.kind !== 'scene' && Math.abs(m - g.m0) < 1e-6) return g.s0;
     }
     return DIR * (m - START) <= 0 ? 0 : TOTAL;
   }
@@ -233,8 +283,13 @@
     phone = W < 760;
     GROUND = Math.round(H * (phone ? 0.78 : 0.73));
     WPM = phone ? 96 : 150;
-    RH = Math.round(Math.min(H * (phone ? 0.3 : 0.36), 300));
+    // Four pads side by side, centred: spacing, and rockets sized to fit.
+    SP = Math.round(phone ? W * 0.235 : Math.min(W * 0.17, 290));
+    RH = Math.round(Math.min(H * (phone ? 0.3 : 0.36), 300, SP / 0.62));
+    const keep = TOTAL ? window.scrollY / TOTAL : 0;
+    buildSegs();
     spacer.style.height = (TOTAL + H) + 'px';
+    if (keep) window.scrollTo(0, keep * TOTAL);
     const r = rng(7);
     stars = [];
     for (let i = 0; i < (phone ? 140 : 260); i++) stars.push({ x: r() * W * 3, y: r() * GROUND * 0.95, s: r() < 0.08 ? 1.6 : r() < 0.4 ? 1.1 : 0.7, tw: r() * 6.28 });
@@ -447,6 +502,35 @@
     }
     g.globalAlpha = 1;
 
+    // The launch date, written in the smoke rolling off the pad: it forms as
+    // the cloud builds after liftoff and thins out as the smoke clears.
+    const wa = smooth((p - T_LIFT - 0.02) / 0.1) * (1 - smooth((p - 0.72) / 0.24));
+    if (wa > 0.01) {
+      g.save();
+      let size = Math.round(h * 0.17);
+      g.font = '800 ' + size + 'px ' + DISPLAY;
+      const tw = g.measureText(l.when).width;
+      if (tw > SP * 0.92) { size = Math.floor(size * SP * 0.92 / tw); g.font = '800 ' + size + 'px ' + DISPLAY; }
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      const ty = GROUND - h * 0.13 - (p - T_LIFT) * h * 0.12;   // drifting up with the smoke
+      // Soft and a little blown apart: a blurred layer under a crisper one.
+      g.shadowColor = 'rgba(210,218,235,' + (0.9 * wa).toFixed(3) + ')';
+      g.shadowBlur = 16;
+      g.fillStyle = 'rgba(214,222,238,' + (0.55 * wa).toFixed(3) + ')';
+      g.fillText(l.when, x, ty);
+      g.shadowBlur = 3;
+      g.fillStyle = 'rgba(248,250,255,' + (0.75 * wa).toFixed(3) + ')';
+      g.fillText(l.when, x, ty);
+      g.restore();
+      // A few wisps across the letters, so it sits in the cloud.
+      for (let i = 0; i < 6; i++) {
+        const r = h * (0.07 + 0.03 * ((i * 37) % 5));
+        g.globalAlpha = 0.16 * wa;
+        g.drawImage(puffCool, x - SP * 0.4 + i * SP * 0.16 - r, ty - r * 0.6 + ((i * 53) % 7) - 3, r * 2, r * 1.2);
+      }
+      g.globalAlpha = 1;
+    }
+
     // The rocket (and, for a two-stage launch, its booster after staging).
     const base = GROUND - 6 - alt;
     if (l.stage1 && p > SEP) {
@@ -488,7 +572,8 @@
     const m = st.m, t = clamp01((m - M0) / (M1 - M0));
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     const cx = W / 2;
-    const X = function (mm) { return cx + DIR * (mm - m) * WPM; };
+    const cam = st.cam;
+    const X = function (mm) { return cx + DIR * (XW(mm) - cam); };
 
     // Sky.
     const sky = g.createLinearGradient(0, 0, 0, GROUND);
@@ -496,7 +581,7 @@
     g.fillStyle = sky; g.fillRect(0, 0, W, GROUND);
 
     // Stars, very slow, fading as dawn comes.
-    const sa = 1 - 0.85 * t * t, off = DIR * m * WPM * 0.04, sw = W * 3;
+    const sa = 1 - 0.85 * t * t, off = DIR * cam * 0.04, sw = W * 3;
     g.fillStyle = '#fff';
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
@@ -510,7 +595,7 @@
     // Two ridgelines at different depths.
     const lowSky = ramp(SKY_LOW, t);
     [[hills1, 0.18, GROUND * 0.16, 0.42, mix(lowSky, [8, 12, 26], 0.55)], [hills2, 0.45, GROUND * 0.09, 0.18, mix(lowSky, [5, 8, 18], 0.8)]].forEach(function (L) {
-      const o = DIR * m * WPM * L[1];
+      const o = DIR * cam * L[1];
       g.fillStyle = rgb(L[4]);
       g.beginPath(); g.moveTo(0, GROUND);
       for (let x = 0; x <= W + 8; x += 8) g.lineTo(x, GROUND - L[2] * (0.55 + 0.45 * Math.sin(0)) - ridge(L[0], x + o, L[2] * L[3]) - L[2] * 0.35);
@@ -532,9 +617,10 @@
 
     // The ruler: months and years.
     g.textBaseline = 'top'; g.textAlign = 'left';
-    const first = Math.floor(m - cx / WPM) - 1, last = Math.ceil(m + cx / WPM) + 1;
-    for (let k = first; k <= last; k++) {
+    for (let k = Math.floor(M0) - 14; k <= Math.ceil(M1) + 14; k++) {
       const x = X(k), jan = ((k % 12) + 12) % 12 === 0;
+      if (x < -80 || x > W + 10) continue;
+      if (!jan && Math.abs(X(k + 1) - x) < 9) continue;   // squeezed years: just the years
       g.fillStyle = jan ? 'rgba(220,228,245,0.55)' : 'rgba(170,185,220,0.22)';
       g.fillRect(x, GROUND + 2, 1, jan ? 18 : 6);
       if (jan) {
@@ -548,8 +634,8 @@
     g.font = '600 ' + (phone ? 12 : 14) + 'px ' + DISPLAY;
     roles.forEach(function (r) {
       const x = X(r.start);
-      if (x < -300 || x > W + 40) return;
-      const past = m >= r.start;
+      if (x < -300 || x > W + 40 || inSpan(r.start)) return;
+      const past = DIR * (m - r.start) >= 0;
       g.fillStyle = past ? rgb(hex(r.org.color), 0.9) : 'rgba(170,185,220,0.4)';
       g.fillRect(x, GROUND - 74, 1.5, 74);
       g.globalAlpha = past ? 1 : 0.6;
@@ -582,11 +668,22 @@
     launches.forEach(function (l) {
       const x = X(l.m);
       if (x < -RH * 2 || x > W + RH * 2) return;
-      let p = 0;
-      if (st.seg.kind === 'launch' && st.seg.data === l) p = st.u;
-      else if (DIR * (m - l.m) > 0) p = 1;
-      drawLaunch(l, x, p, clock);
+      drawLaunch(l, x, progressOf(l, st), clock);
     });
+
+    // The anchor line: a thin line in each organization's color, through the
+    // date at the bottom, broken where the date is.
+    if (anchor) {
+      orgs.forEach(function (o) {
+        const xa = X(o.start), xb = X(Math.min(o.end, M1));
+        const a = Math.max(0, Math.min(xa, xb)), b = Math.min(W, Math.max(xa, xb));
+        g.fillStyle = o.color; g.globalAlpha = 0.85;
+        const gl = anchor.l - 12, gr = anchor.r + 12;
+        if (a < gl) g.fillRect(a, anchor.y - 1, Math.min(b, gl) - a, 2);
+        if (b > gr) g.fillRect(Math.max(a, gr), anchor.y - 1, b - Math.max(a, gr), 2);
+        g.globalAlpha = 1;
+      });
+    }
 
     // The needle's foot on the ground.
     g.fillStyle = '#fff';
@@ -605,10 +702,9 @@
 
   function cardFor(st) {
     const k = st.seg.kind;
+    // The opening screen is the current role itself; no card over it.
     if (k === 'intro' && st.u < 0.85) return null;
-    // Newest first goes from the intro straight to "Today".
-    if (k === 'intro' && DIR < 0) return { key: 'end', order: M1 + 1, accent: '#ffb25e', end: true, wide: true };
-    if (k === 'launch') { const l = st.seg.data; return { key: 'launch:' + l.name, order: l.m, accent: l.color, wide: false, launch: l }; }
+    if (k === 'scene') { const l = LORD[st.k]; return { key: 'launch:' + l.name, order: l.m, accent: l.color, launch: l }; }
     if (k === 'milestone') { const ms = st.seg.data; return { key: 'ms', order: ms.m, accent: '#c9a227', ms: ms }; }
     if (k === 'switch') return { key: 'switch', order: barclays.start, accent: barclays.color, sw: true };
     if (k === 'end') return { key: 'end', order: M1 + 1, accent: '#ffb25e', end: true, wide: true };
@@ -651,6 +747,8 @@
       const r = roles[0];
       return '<p class="j-org">' + (r.org.logo ? '<img src="' + esc(r.org.logo) + '" alt="">' : '') + 'Where it began</p>' +
         '<h3 class="j-title">' + esc(r.title) + '</h3><p class="j-when">' + esc(r.org.name) + ', ' + esc(r.dates) + '</p>' +
+        (interests.length ? '<p class="j-text"><em>Away from work:</em> ' + esc(interests.join(', ')) + '.</p>' : '') +
+        (contact ? '<p class="j-text">' + contact.innerHTML.replace(/<strong>.*?<\/strong>\s*/, '') + '</p>' : '') +
         '<p class="j-text">Scroll back up to return to today, or <a href="?view=text">read it all as text</a>.</p>';
     }
     if (c.end) {
@@ -676,6 +774,7 @@
     if (!c) return;
     cardIndex = c.order;
     cardBox.classList.toggle('wide', !!c.wide);
+    cardBox.classList.toggle('scene', !!c.launch);
     const el = document.createElement('div');
     el.className = 'j-card-in ' + (forward ? 'from-right' : 'from-left');
     el.style.setProperty('--accent', c.accent);
@@ -770,17 +869,52 @@
 
   // ---------------------------------------------------------------------------
 
+  // A logo badge for each organization, riding the anchor line.
+  let anchor = null;
+  orgs.forEach(function (o) {
+    const b = o.badge = document.createElement('span');
+    b.className = 'j-alogo';
+    b.style.setProperty('--c', o.color);
+    if (o.logo) b.innerHTML = '<img src="' + esc(o.logo) + '" alt="">';
+    ui.appendChild(b);
+  });
+  // The current organization's badge rests just right of the date. The next
+  // one rides in from the right on the leading edge of its line; when it
+  // gets there it pushes the old badge left, which slips behind the date
+  // and fades.
+  function placeBadges(st) {
+    const L = phone ? 24 : 30, gap = 8, slot = anchor.r + 14, cx = W / 2;
+    const sx = function (mm) { return cx + DIR * (XW(mm) - st.cam); };
+    orgs.forEach(function (o) {
+      const p = sx(o.start), q = sx(Math.min(o.end, M1));
+      const xa = Math.min(p, q), xb = Math.max(p, q);
+      // An organization's near edge brings its badge in only where that edge
+      // meets another organization (or is where the journey begins); in
+      // newest first, the current one's near edge is just today.
+      const nearIsToday = DIR < 0 && o.end >= NOW - 0.6;
+      const x = xa > slot && !nearIsToday ? xa + gap : Math.min(slot, xb - L - gap);
+      const show = xb - xa > L + gap * 2 && x > -L && x < W;
+      const fade = clamp01((x - (anchor.r - L * 1.2)) / (L * 1.2));   // under the date, it fades
+      o.badge.style.transform = 'translate(' + x.toFixed(1) + 'px,' + (anchor.y - L / 2).toFixed(1) + 'px)';
+      o.badge.style.opacity = show ? fade.toFixed(3) : '0';
+    });
+  }
+
   let dirty = true, lastS = -1, lastM = null;
   function frame(clock) {
     const s = window.scrollY;
     const st = at(s);
     const moved = s !== lastS;
+    if (moved || dirty) {
+      setDate(label(st.m), lastS < 0 || s >= lastS);
+      const r = dateEl.getBoundingClientRect();
+      anchor = { y: r.top + r.height * 0.5, l: r.left, r: r.right };
+      placeBadges(st);
+    }
     // The world redraws when you travel, and gently for the stars and the
     // tower light even when you don't.
     draw(st, clock);
     if (moved || dirty) {
-      const forward = lastS < 0 || s >= lastS;
-      setDate(label(st.m), forward);
       setCard(cardFor(st));
       nowEl.style.left = pct(st.m);
       sky.setAttribute('aria-valuenow', Math.round(frac(st.m) * 100));
@@ -791,7 +925,7 @@
       intro.style.transform = 'translate(calc(-50% - ' + (smooth(iu) * 120).toFixed(1) + 'px), -50%)';
       lastS = s; dirty = false; lastM = st.m;
     }
-    if (statusEl && st.seg.kind === 'launch') statusEl.textContent = status(st.seg.data, st.u);
+    if (statusEl && st.seg.kind === 'scene') statusEl.textContent = status(LORD[st.k], clamp01(st.u * LORD.length - st.k));
     requestAnimationFrame(frame);
   }
 
@@ -807,10 +941,20 @@
       location.replace(location.pathname + '?' + q.toString());
     });
   });
-  if (DIR < 0) {
-    intro.querySelector('.j-sub').textContent = 'From cobrand card launches at Barclays back to an internship at JPMorganChase in 2012.';
-    intro.querySelector('.j-go').textContent = 'Scroll to travel back in time';
-  }
+  // The opening screen: the current role, from the résumé.
+  (function () {
+    const now = roles[roles.length - 1];
+    const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const since = MONTHS[Math.floor(now.start) % 12] + ' ' + (Y0 + Math.floor(now.start / 12));
+    const name = document.querySelector('.page-header h1');
+    if (name) intro.querySelector('.j-kicker').textContent = name.textContent.trim();
+    intro.querySelector('.j-now-org').innerHTML = (now.org.logo ? '<img src="' + esc(now.org.logo) + '" alt="">' : '') + esc(now.org.name) + ', since ' + since;
+    intro.querySelector('.j-hero').textContent = now.title;
+    const first = about ? about.textContent.trim().split(/(?<=\.)\s/)[0] : '';
+    intro.querySelector('.j-sub').textContent = first;
+    intro.querySelector('.j-go').textContent = DIR > 0 ? 'Scroll to start at the beginning, in 2012' : 'Scroll to travel back through the work that led here';
+    intro.style.setProperty('--accent', now.org.color);
+  })();
 
   window.addEventListener('resize', layout);
   layout();
