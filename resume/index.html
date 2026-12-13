@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#000000">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="journey.css">
 </head>
@@ -33,7 +33,8 @@
       <p class="j-go"></p>
     </div>
     <div class="j-card"></div>
-    <div class="j-reading"><span class="j-needle"></span><span class="j-date"></span></div>
+    <canvas class="j-dial" aria-hidden="true"></canvas>
+    <p class="j-date" aria-live="off"></p>
     <div class="j-sky" role="slider" tabindex="0" aria-label="Where you are in Kyle's career" aria-hidden="false">
       <div class="j-sky-track"></div>
     </div>
@@ -105,7 +106,7 @@
             <li>Regularly presented to Executive Committee management, both internally and partner-facing</li>
           </ul>
           <!-- Go-live dates for every launch are placeholders to confirm. -->
-          <figure class="launch" id="gap" data-launch="Gap" data-color="#0B2C5F" data-wordmark="GAP" data-stage1="Authorization &amp; settlement">
+          <figure class="launch" id="gap" data-launch="Gap" data-color="#0B2C5F" data-wordmark="GAP">
             <figcaption class="launch-patch">
               <p class="launch-name">Gap launch</p>
               <dl>

@@ -3,7 +3,7 @@
  *
  * Scrolling moves you forward month by month: the view stays put and the
  * world (a launch range at night, ruled in years and months) slides right
- * to left. A needle at the bottom middle shows the date you're at; a card
+ * to left. A dial at the bottom middle shows the date you're at; a card
  * shows the role, milestone or launch you've reached; the sky view at the
  * top shows the whole career and where you are in it (click or drag it to
  * travel). The sky lightens from night in 2012 toward dawn by today.
@@ -93,7 +93,7 @@
       name: f.getAttribute('data-launch'), m: m + 0.5, when: t.textContent.trim(),
       color: f.getAttribute('data-color') || '#3b6fd8',
       wordmark: f.getAttribute('data-wordmark'), logoSrc: f.getAttribute('data-logo'), wide: f.hasAttribute('data-logo-wide'),
-      stage1: f.getAttribute('data-stage1'), plaque: f.getAttribute('data-plaque'),
+      plaque: f.getAttribute('data-plaque'),
       facts: facts.filter(function (x) { return x[0] !== 'Go-live'; })
     });
   });
@@ -107,7 +107,7 @@
   const interests = Array.prototype.map.call(document.querySelectorAll('#content .interests li'), function (li) { return li.textContent.trim(); });
   const contact = document.querySelector('#about li:last-child');
 
-  const M0 = Math.floor(roles[0].start) - 3;           // a little before it all starts, so the opening is clear
+  const M0 = Math.floor(roles[0].start) - 2.5;         // a little before it all starts, so the opening is clear (mid-month, like every stop)
   const M1 = Math.max(NOW, launches.length ? launches[launches.length - 1].m + 2 : NOW);
   // Which way time runs as you scroll: oldest first (1), or newest first
   // (-1), like a résumé. ?order= sets it; otherwise the visitor's last choice.
@@ -153,7 +153,7 @@
   function buildSegs() {
     const stops = [{ m: START, len: 760, kind: 'intro', pr: 0 }];
     milestones.forEach(function (x) { stops.push({ m: x.m, len: 650, kind: 'milestone', data: x, pr: 1 }); });
-    if (barclays) stops.push({ m: barclays.start + 0.02, len: 900, kind: 'switch', pr: 1 });
+    if (barclays) stops.push({ m: barclays.start + 0.5, len: 900, kind: 'switch', pr: 1 });
     if (launches.length) stops.push({ m: LORD[0].m, kind: 'scene', pr: 1 });
     if (DIR > 0) stops.push({ m: M1, len: 1100, kind: 'end', pr: 2 });
     else stops.push({ m: M0, len: 1100, kind: 'origin', pr: 2 });
@@ -296,6 +296,7 @@
     hills1 = []; hills2 = [];
     for (let i = 0; i < 5; i++) { hills1.push([r() * 0.004 + 0.001, r() * 6.28, r()]); hills2.push([r() * 0.008 + 0.002, r() * 6.28, r()]); }
     launches.forEach(function (l) { l.parts = smoke(l); });
+    sizeDial();
     dirty = true;
   }
 
@@ -318,17 +319,12 @@
       return Math.pow(u, 2.3) * (GROUND + RH * 1.6);
     },
     // Engine: 0 off to 1 full.
-    thrust: function (p, l) {
+    thrust: function (p) {
       if (p < T_IGN) return 0;
       if (p < T_LIFT) return smooth((p - T_IGN) / (T_LIFT - T_IGN)) * 0.85;
-      if (l.stage1) {
-        const us = T_LIFT + (T_GONE - T_LIFT) * 0.5;
-        if (p > us && p < us + 0.035) return 0;      // staging: a beat of silence
-      }
       return p < T_GONE + 0.05 ? 1 : 0;
     }
   };
-  const SEP = T_LIFT + (T_GONE - T_LIFT) * 0.5;
 
   // Smoke for one launch: each puff is born at a fixed progress, at the
   // nozzle's position then, and drifts from there.
@@ -362,29 +358,19 @@
     return p;
   }
 
-  function drawRocket(x, base, h, l, part, rot, alpha) {
-    // part: 'whole' | 'upper' | 'booster'
+  function drawRocket(x, base, h, l) {
     const b = h * 0.075;
     g.save();
-    g.translate(x, base); if (rot) g.rotate(rot);
-    g.globalAlpha = alpha === undefined ? 1 : alpha;
-    const clipTop = part === 'booster' ? -h * 0.45 : -h * 1.01, clipBot = part === 'upper' ? -h * 0.455 : h * 0.02;
-    g.save();
-    g.beginPath(); g.rect(-b * 3, clipTop, b * 6, clipBot - clipTop); g.clip();
+    g.translate(x, base);
     // Fins, behind the body.
-    if (part !== 'upper') {
-      g.fillStyle = l.color;
-      for (const s of [-1, 1]) {
-        g.beginPath();
-        g.moveTo(s * b, -h * 0.27); g.lineTo(s * b * 2.1, -h * 0.07); g.lineTo(s * b * 2.1, 0); g.lineTo(s * b, -h * 0.06); g.closePath(); g.fill();
-      }
-      // Engine bell.
-      g.fillStyle = '#2c313c';
-      g.beginPath(); g.moveTo(-b * 0.55, -h * 0.065); g.lineTo(b * 0.55, -h * 0.065); g.lineTo(b * 0.75, 0); g.lineTo(-b * 0.75, 0); g.closePath(); g.fill();
-    } else {
-      g.fillStyle = '#2c313c';
-      g.beginPath(); g.moveTo(-b * 0.4, -h * 0.455); g.lineTo(b * 0.4, -h * 0.455); g.lineTo(b * 0.55, -h * 0.42); g.lineTo(-b * 0.55, -h * 0.42); g.closePath(); g.fill();
+    g.fillStyle = l.color;
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(s * b, -h * 0.27); g.lineTo(s * b * 2.1, -h * 0.07); g.lineTo(s * b * 2.1, 0); g.lineTo(s * b, -h * 0.06); g.closePath(); g.fill();
     }
+    // Engine bell.
+    g.fillStyle = '#2c313c';
+    g.beginPath(); g.moveTo(-b * 0.55, -h * 0.065); g.lineTo(b * 0.55, -h * 0.065); g.lineTo(b * 0.75, 0); g.lineTo(-b * 0.75, 0); g.closePath(); g.fill();
     // The body: painted white, lit from the right.
     const bp = body(h);
     const gr = g.createLinearGradient(-b, 0, b, 0);
@@ -394,7 +380,6 @@
     g.save(); g.clip(bp);
     g.fillStyle = l.color; g.fillRect(-b, -h * 0.79, b * 2, h * 0.045);
     g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(-b, -h * 0.745, b * 2, h * 0.006);
-    if (l.stage1) { g.fillStyle = 'rgba(30,36,50,0.55)'; g.fillRect(-b, -h * 0.458, b * 2, h * 0.006); }
     // Shading over everything painted on the body, so it reads as round.
     const sh = g.createLinearGradient(-b, 0, b, 0);
     sh.addColorStop(0, 'rgba(10,16,32,0.45)'); sh.addColorStop(0.4, 'rgba(10,16,32,0)'); sh.addColorStop(0.8, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(10,16,32,0.25)');
@@ -418,7 +403,6 @@
     const eagle = img(barclaysLogo);
     if (eagle) { const w = b * 0.95; g.drawImage(eagle, -w / 2, -h * 0.865 - w / 2, w, w); }
     g.fillStyle = sh; g.fillRect(-b, -h, b * 2, h);
-    g.restore();
     g.restore();
     g.restore();
   }
@@ -455,7 +439,7 @@
   }
 
   function drawLaunchInner(l, x, p, clock) {
-    const h = RH, alt = LAUNCH.alt(p), thrust = LAUNCH.thrust(p, l);
+    const h = RH, alt = LAUNCH.alt(p), thrust = LAUNCH.thrust(p);
     // Shaking on the pad, from ignition until it has cleared the tower.
     const shake = thrust > 0 && alt < h * 0.6 ? Math.sin(p * 2900) * 1.6 * thrust : 0;
 
@@ -531,21 +515,11 @@
       g.globalAlpha = 1;
     }
 
-    // The rocket (and, for a two-stage launch, its booster after staging).
+    // The rocket.
     const base = GROUND - 6 - alt;
-    if (l.stage1 && p > SEP) {
-      const us = SEP, d = p - us;
-      const a0 = LAUNCH.alt(us), v = (LAUNCH.alt(us + 0.001) - a0) / 0.001;
-      const balt = a0 + v * d * 0.55 - (GROUND + h) * 9 * d * d;
-      const side = 1;
-      if (balt > -h * 2) drawRocket(x + side * h * 1.2 * d * 3, GROUND - 6 - balt, h, l, 'booster', side * d * 7, clamp01(1 - d * 4));
-      if (base > -h * 0.2) {
-        drawFlame(x, base - h * 0.42, h * 0.6, thrust, p * 300);
-        drawRocket(x, base, h, l, 'upper');
-      }
-    } else if (base > -h * 0.2) {
+    if (base > -h * 0.2) {
       drawFlame(x + shake, base, h, thrust, p * 300);
-      drawRocket(x + shake, base, h, l, 'whole');
+      drawRocket(x + shake, base, h, l);
     }
 
     // After launch: a scorch mark, and for GM, a small plaque.
@@ -625,7 +599,8 @@
       g.fillRect(x, GROUND + 2, 1, jan ? 18 : 6);
       if (jan) {
         g.font = '700 ' + (phone ? 22 : 30) + 'px ' + DISPLAY;
-        g.fillStyle = 'rgba(220,228,245,0.32)';
+        // Faded right above the dial, which reads the year itself.
+        g.fillStyle = 'rgba(220,228,245,' + (0.32 * (0.25 + 0.75 * smooth((Math.abs(x + 26 - cx) - DR * 0.3) / (DR * 0.5)))).toFixed(3) + ')';
         g.fillText(String(Y0 + Math.floor(k / 12)), x + 6, GROUND + 8);
       }
     }
@@ -670,24 +645,6 @@
       if (x < -RH * 2 || x > W + RH * 2) return;
       drawLaunch(l, x, progressOf(l, st), clock);
     });
-
-    // The anchor line: a thin line in each organization's color, through the
-    // date at the bottom, broken where the date is.
-    if (anchor) {
-      orgs.forEach(function (o) {
-        const xa = X(o.start), xb = X(Math.min(o.end, M1));
-        const a = Math.max(0, Math.min(xa, xb)), b = Math.min(W, Math.max(xa, xb));
-        g.fillStyle = o.color; g.globalAlpha = 0.85;
-        const gl = anchor.l - 12, gr = anchor.r + 12;
-        if (a < gl) g.fillRect(a, anchor.y - 1, Math.min(b, gl) - a, 2);
-        if (b > gr) g.fillRect(Math.max(a, gr), anchor.y - 1, b - Math.max(a, gr), 2);
-        g.globalAlpha = 1;
-      });
-    }
-
-    // The needle's foot on the ground.
-    g.fillStyle = '#fff';
-    g.beginPath(); g.moveTo(cx - 6, H); g.lineTo(cx, H - 6); g.lineTo(cx + 6, H); g.fill();
   }
 
   // ---------------------------------------------------------------------------
@@ -788,28 +745,8 @@
   function status(l, p) {
     if (p < T_IGN) { const s = Math.ceil(10 * (1 - p / T_IGN)); return 'T−' + (s < 10 ? '0' : '') + s; }
     if (p < T_LIFT) return 'Ignition';
-    if (l.stage1 && p > SEP - 0.02 && p < SEP + 0.08) return 'Stage 1 complete: ' + l.stage1.toLowerCase();
     if (p < T_GONE) return 'Liftoff';
     return 'Live: ' + l.when;
-  }
-
-  // The date, one character at a time, each rolling in the direction of travel.
-  let shown = '';
-  function setDate(text, forward) {
-    if (text === shown) return;
-    const prev = shown; shown = text;
-    if (dateEl.children.length !== text.length) {
-      dateEl.innerHTML = '';
-      for (let i = 0; i < text.length; i++) { const c = document.createElement('span'); c.className = 'j-ch'; c.innerHTML = '<span></span>'; dateEl.appendChild(c); }
-    }
-    for (let i = 0; i < text.length; i++) {
-      if (prev[i] === text[i]) continue;
-      const slot = dateEl.children[i];
-      const s = document.createElement('span');
-      s.textContent = text[i] === ' ' ? ' ' : text[i];
-      if (prev) s.className = forward ? 'roll-up' : 'roll-down';
-      slot.innerHTML = ''; slot.appendChild(s);
-    }
   }
 
   // Sky view.
@@ -869,35 +806,279 @@
 
   // ---------------------------------------------------------------------------
 
-  // A logo badge for each organization, riding the anchor line.
-  let anchor = null;
-  orgs.forEach(function (o) {
-    const b = o.badge = document.createElement('span');
-    b.className = 'j-alogo';
-    b.style.setProperty('--c', o.color);
-    if (o.logo) b.innerHTML = '<img src="' + esc(o.logo) + '" alt="">';
-    ui.appendChild(b);
-  });
-  // The current organization's badge rests just right of the date. The next
-  // one rides in from the right on the leading edge of its line; when it
-  // gets there it pushes the old badge left, which slips behind the date
-  // and fades.
-  function placeBadges(st) {
-    const L = phone ? 24 : 30, gap = 8, slot = anchor.r + 14, cx = W / 2;
-    const sx = function (mm) { return cx + DIR * (XW(mm) - st.cam); };
+  // ---------------------------------------------------------------------------
+  // The dial: where you are in time, bottom middle. A gear whose top half
+  // rises out of the ground. The outer ring carries the months, the inner
+  // ring the years; a fixed pointer above it reads them through a window.
+  //
+  // Both rings turn the way the world moves (what's coming is on the right).
+  // The month ring is detented: it dwells with each month centred and moves
+  // on quickly between them. The year ring holds still all year and turns
+  // over with the months from December to January, like an odometer. When
+  // you travel fast (a click on the sky view, the jumps between launches)
+  // it spins smoothly instead, and settles.
+  //
+  // Colors and type come from CSS custom properties (--dial-*), so the
+  // dial can take on another theme without touching this.
+
+  const dialCv = ui.querySelector('.j-dial'), d = dialCv.getContext('2d');
+  const PITCH = Math.PI / 6;                 // 30°: one month, or one year
+  const TEETH = 6;                           // gear teeth per month
+  let DR = 180, DDPR = 2, DCW = 0, DCH = 0, PTR = 12, theme = {};
+  let dm = null, dv = 0, dLast = 0, dMoved = 0, dAt = null, dKey = '', dOrg = null, dOrgFrom = null, dOrgT = 1;
+
+  function sizeDial() {
+    const cs = getComputedStyle(ui), v = function (n, f) { return (cs.getPropertyValue(n) || '').trim() || f; };
+    theme = {
+      face: v('--dial-face', '#0b1124'), faceHi: v('--dial-face-hi', '#162042'), rim: v('--dial-rim', '#2a3558'),
+      metal: v('--dial-metal', '#3a4569'), metalHi: v('--dial-metal-hi', '#8e9cc6'),
+      ink: v('--dial-ink', '#ffffff'), dim: v('--dial-dim', '#7d88a8'), faint: v('--dial-faint', '#3c4768'),
+      accent: v('--dial-accent', '#ffb25e'), font: v('--dial-font', DISPLAY)
+    };
+    PTR = phone ? 10 : 12;
+    // As big as fits between the ruler's year labels and the bottom edge.
+    DR = Math.round(Math.max(112, Math.min(H - GROUND - 44 - PTR, W * 0.42, 226)));
+    DDPR = Math.min(window.devicePixelRatio || 1, 2);
+    DCW = DR * 2 + 48; DCH = DR + PTR + 14;
+    dialCv.style.width = DCW + 'px'; dialCv.style.height = DCH + 'px';
+    dialCv.width = Math.round(DCW * DDPR); dialCv.height = Math.round(DCH * DDPR);
+    dKey = '';
+  }
+
+  // Letters set along an arc, centred on angle a (0 = straight up,
+  // clockwise), upright at the top. Returns nothing; draws in place.
+  function arcText(text, r, a, size, weight, track, color, alpha) {
+    if (alpha <= 0.004) return;
+    d.font = weight + ' ' + size.toFixed(2) + 'px ' + theme.font;
+    const sp = size * track;
+    let w = -sp;
+    const ws = [];
+    for (let i = 0; i < text.length; i++) { const cw = d.measureText(text[i]).width; ws.push(cw); w += cw + sp; }
+    let at = a - (w / 2) / r;
+    d.fillStyle = color; d.globalAlpha = alpha;
+    for (let i = 0; i < text.length; i++) {
+      const ca = at + (ws[i] / 2) / r;
+      d.save(); d.rotate(ca); d.fillText(text[i], 0, -r); d.restore();
+      at += (ws[i] + sp) / r;
+    }
+    d.globalAlpha = 1;
+  }
+
+  // How much a label shows at angle a: full in the window, fading toward
+  // the horizon. And how much the window's lens magnifies it.
+  const vis = function (a) { return smooth((Math.PI * 0.47 - Math.abs(a)) / (Math.PI * 0.36)); };
+  const lens = function (a) { return Math.exp(-Math.pow(a / (PITCH * 0.42), 2)); };
+
+  function blend(c1, c2, k) {
+    const a = hex(c1), b = hex(c2);
+    return 'rgb(' + Math.round(a[0] + (b[0] - a[0]) * k) + ',' + Math.round(a[1] + (b[1] - a[1]) * k) + ',' + Math.round(a[2] + (b[2] - a[2]) * k) + ')';
+  }
+
+  function dial(m, clock) {
+    // Follow the date with a little lag, so steps glide; longer jumps spin
+    // for a moment longer.
+    const dt = dLast ? Math.min(0.1, (clock - dLast) / 1000) : 0;
+    dLast = clock;
+    // Once you stop, it settles on the month the date reads, like a detent
+    // catching.
+    if (m !== dAt) { dAt = m; dMoved = clock; }
+    if (clock - dMoved > 140) m = Math.floor(m + 1e-6) + 0.5;
+    if (dm === null) { dm = m; dv = 0; }
+    else {
+      const gap = m - dm, tau = 0.085 + 0.16 * smooth(Math.abs(gap) / 30);
+      const step = gap * (1 - Math.exp(-dt / tau));
+      dm = Math.abs(gap) < 0.002 ? m : dm + step;
+      dv = dt ? dv + ((step / dt) - dv) * (1 - Math.exp(-dt / 0.08)) : dv;
+    }
+    // Detent: strongest when you're moving slowly.
+    const a = 0.88 * (1 - smooth((Math.abs(dv) - 3) / 22));
+    const w = dm - 0.5;
+    const PM = w - a * Math.sin(2 * Math.PI * w) / (2 * Math.PI);
+    const cyc = ((PM % 12) + 12) % 12;
+    const PY = Math.floor(PM / 12) + clamp01(cyc - 11);
+    // The organization at this date, shown in the hub; it crossfades.
+    let org = null;
+    orgs.forEach(function (o) { if (o.start <= m + 1e-6 && m <= o.end + 0.5) org = o; });
+    if (org !== dOrg) { dOrgFrom = dOrg; dOrg = org; dOrgT = 0; }
+    if (dOrgT < 1) dOrgT = Math.min(1, dOrgT + dt / 0.35);
+    const key = PM.toFixed(4) + '|' + PY.toFixed(4) + '|' + dOrgT + '|' + (img(org && org.logo) ? 1 : 0);
+    if (key === dKey) return;
+    dKey = key;
+    drawDial(PM, PY, org);
+  }
+
+  function drawDial(PM, PY, org) {
+    const R = DR, T = theme;
+    d.setTransform(DDPR, 0, 0, DDPR, 0, 0);
+    d.clearRect(0, 0, DCW, DCH);
+    d.translate(DCW / 2, DCH);
+    d.textAlign = 'center'; d.textBaseline = 'middle';
+    const r = {
+      tip: R, root: R * 0.955, mOut: R * 0.94, mText: R * 0.857, mIn: R * 0.775,
+      yText: R * 0.672, yIn: R * 0.585, org: R * 0.565, hub: R * 0.53
+    };
+    const rot = function (i, P) { return DIR * (i - P) * PITCH; };
+
+    // A soft shadow, so the dial stands off the ground.
+    const sh = d.createRadialGradient(0, 0, R * 0.9, 0, 0, R + 22);
+    sh.addColorStop(0, 'rgba(0,0,0,0.55)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+    d.fillStyle = sh; d.beginPath(); d.arc(0, 0, R + 22, Math.PI, 0); d.fill();
+
+    // The gear: teeth around the rim, turning with the months.
+    const tp = PITCH / TEETH, t0 = -DIR * PM * PITCH;
+    const k0 = Math.floor((-Math.PI / 2 - 0.2 - t0) / tp), k1 = Math.ceil((Math.PI / 2 + 0.2 - t0) / tp);
+    d.save(); d.beginPath(); d.rect(-R - 4, -R - 4, R * 2 + 8, R + 4); d.clip();
+    const metal = d.createLinearGradient(0, -R, 0, 0);
+    metal.addColorStop(0, T.metalHi); metal.addColorStop(0.35, T.metal); metal.addColorStop(1, T.rim);
+    d.fillStyle = metal;
+    d.beginPath();
+    d.moveTo(-r.root, 0);
+    for (let k = k0; k <= k1; k++) {
+      // A tooth: its centre (canvas angle), half widths at root and tip.
+      const c = t0 + k * tp - Math.PI / 2, hb = tp * 0.3, ht = tp * 0.19;
+      d.arc(0, 0, r.root, c - tp / 2, c - hb);
+      d.lineTo(Math.cos(c - ht) * r.tip, Math.sin(c - ht) * r.tip);
+      d.arc(0, 0, r.tip, c - ht, c + ht);
+      d.lineTo(Math.cos(c + hb) * r.root, Math.sin(c + hb) * r.root);
+      d.arc(0, 0, r.root, c + hb, c + tp / 2);
+    }
+    d.arc(0, 0, r.mOut, 0, Math.PI, true);
+    d.closePath(); d.fill();
+    d.restore();
+
+    // The face.
+    const face = d.createLinearGradient(0, -R, 0, 0);
+    face.addColorStop(0, T.faceHi); face.addColorStop(0.55, T.face); face.addColorStop(1, T.face);
+    d.fillStyle = face; d.beginPath(); d.arc(0, 0, r.mOut, Math.PI, 0); d.closePath(); d.fill();
+    // A bright edge where the face meets the gear, lit from above.
+    const edge = d.createLinearGradient(0, -R, 0, 0);
+    edge.addColorStop(0, 'rgba(255,255,255,0.22)'); edge.addColorStop(0.6, 'rgba(255,255,255,0.04)'); edge.addColorStop(1, 'rgba(255,255,255,0)');
+    d.strokeStyle = edge; d.lineWidth = 1;
+    d.beginPath(); d.arc(0, 0, r.mOut - 0.5, Math.PI, 0); d.stroke();
+
+    // The window: one month wide, across both rings. It doesn't turn.
+    d.fillStyle = 'rgba(255,255,255,0.045)';
+    d.beginPath(); d.arc(0, 0, r.mOut - 1, -Math.PI / 2 - PITCH / 2, -Math.PI / 2 + PITCH / 2);
+    d.arc(0, 0, r.yIn, -Math.PI / 2 + PITCH / 2, -Math.PI / 2 - PITCH / 2, true); d.closePath(); d.fill();
+    d.strokeStyle = 'rgba(255,255,255,0.13)'; d.lineWidth = 1;
+    for (const s of [-1, 1]) {
+      const a = -Math.PI / 2 + s * PITCH / 2;
+      d.beginPath(); d.moveTo(Math.cos(a) * r.yIn, Math.sin(a) * r.yIn); d.lineTo(Math.cos(a) * (r.mOut - 1), Math.sin(a) * (r.mOut - 1)); d.stroke();
+    }
+
+    // Rings: the line between months and years, doubled; the hub's edge.
+    d.strokeStyle = T.rim; d.lineWidth = 1;
+    d.beginPath(); d.arc(0, 0, r.mIn, Math.PI, 0); d.stroke();
+    d.globalAlpha = 0.5; d.beginPath(); d.arc(0, 0, r.mIn - 3.5, Math.PI, 0); d.stroke(); d.globalAlpha = 1;
+
+    // Month ticks: a long one between months, short ones at the quarters.
+    const ft = Math.max(1, R / 180);
+    for (let i = Math.floor(PM) - 4; i <= Math.ceil(PM) + 4; i++) {
+      for (let q = 0; q < 4; q++) {
+        const a = rot(i - 0.5 + q / 4, PM);
+        if (Math.abs(a) > Math.PI / 2) continue;
+        const len = q === 0 ? R * 0.045 : R * 0.018;
+        d.save(); d.rotate(a);
+        d.fillStyle = q === 0 ? T.dim : T.faint; d.globalAlpha = 0.35 + 0.65 * vis(a);
+        d.fillRect(-ft / 2, -r.mOut + 2, ft, len);
+        d.restore();
+      }
+    }
+    d.globalAlpha = 1;
+    // Month names.
+    const mSize = R * 0.088;
+    for (let i = Math.floor(PM) - 4; i <= Math.ceil(PM) + 4; i++) {
+      const a = rot(i, PM), l = lens(a);
+      if (Math.abs(a) > Math.PI / 2) continue;
+      arcText(SHORT[((i % 12) + 12) % 12].toUpperCase(), r.mText, a, mSize * (1 + 0.16 * l), 700, 0.16, blend(T.dim, T.ink, l), vis(a));
+    }
+
+    // Year ticks: a long one between years, short at the quarters.
+    for (let y = Math.floor(PY) - 4; y <= Math.ceil(PY) + 4; y++) {
+      for (let q = 0; q < 4; q++) {
+        const a = rot(y - 0.5 + q / 4, PY);
+        if (Math.abs(a) > Math.PI / 2) continue;
+        const len = q === 0 ? R * 0.04 : R * 0.016;
+        d.save(); d.rotate(a);
+        d.fillStyle = q === 0 ? T.dim : T.faint; d.globalAlpha = 0.35 + 0.65 * vis(a);
+        d.fillRect(-ft / 2, -r.mIn + 5, ft, len);
+        d.restore();
+      }
+    }
+    d.globalAlpha = 1;
+    const ySize = R * 0.118;
+    for (let y = Math.floor(PY) - 4; y <= Math.ceil(PY) + 4; y++) {
+      const a = rot(y, PY), l = lens(a);
+      if (Math.abs(a) > Math.PI / 2) continue;
+      arcText(String(Y0 + y), r.yText, a, ySize * (1 + 0.14 * l), 800, 0.04, blend(T.dim, T.ink, l), vis(a));
+    }
+
+    // Each organization's years, in its color, under the years; and a mark
+    // for each launch.
+    const yc = function (mm) { return (mm + 0.5) / 12 - 0.5; };   // months → place on the year ring
+    const clipA = function (a) { return Math.max(-Math.PI / 2, Math.min(Math.PI / 2, a)); };
+    d.lineCap = 'butt'; d.lineWidth = Math.max(2, R * 0.013);
     orgs.forEach(function (o) {
-      const p = sx(o.start), q = sx(Math.min(o.end, M1));
-      const xa = Math.min(p, q), xb = Math.max(p, q);
-      // An organization's near edge brings its badge in only where that edge
-      // meets another organization (or is where the journey begins); in
-      // newest first, the current one's near edge is just today.
-      const nearIsToday = DIR < 0 && o.end >= NOW - 0.6;
-      const x = xa > slot && !nearIsToday ? xa + gap : Math.min(slot, xb - L - gap);
-      const show = xb - xa > L + gap * 2 && x > -L && x < W;
-      const fade = clamp01((x - (anchor.r - L * 1.2)) / (L * 1.2));   // under the date, it fades
-      o.badge.style.transform = 'translate(' + x.toFixed(1) + 'px,' + (anchor.y - L / 2).toFixed(1) + 'px)';
-      o.badge.style.opacity = show ? fade.toFixed(3) : '0';
+      let a = rot(yc(o.start), PY), b = rot(yc(Math.min(o.end, M1)), PY);
+      if (a > b) { const t = a; a = b; b = t; }
+      a = clipA(a); b = clipA(b);
+      if (b - a < 0.002) return;
+      d.strokeStyle = o.color; d.globalAlpha = 0.9;
+      d.beginPath(); d.arc(0, 0, r.org, a - Math.PI / 2 + 0.012, b - Math.PI / 2 - 0.012); d.stroke();
     });
+    d.globalAlpha = 1;
+    launches.forEach(function (l) {
+      const a = rot(yc(l.m - 0.5), PY);
+      if (Math.abs(a) > Math.PI / 2 - 0.05) return;
+      d.save(); d.rotate(a);
+      d.fillStyle = T.accent; d.globalAlpha = 0.4 + 0.6 * vis(a);
+      const s = Math.max(2.6, R * 0.017);
+      d.beginPath(); d.moveTo(0, -r.org - s * 1.6); d.lineTo(s, -r.org - s * 0.2); d.lineTo(-s, -r.org - s * 0.2); d.closePath(); d.fill();
+      d.restore();
+    });
+    d.globalAlpha = 1;
+
+    // The hub, set a little deeper, with the organization you were at.
+    const hub = d.createLinearGradient(0, -r.hub, 0, 0);
+    hub.addColorStop(0, 'rgba(0,0,0,0.38)'); hub.addColorStop(1, 'rgba(0,0,0,0.12)');
+    d.fillStyle = hub; d.beginPath(); d.arc(0, 0, r.hub, Math.PI, 0); d.closePath(); d.fill();
+    d.strokeStyle = 'rgba(255,255,255,0.07)'; d.lineWidth = 1;
+    d.beginPath(); d.arc(0, 0, r.hub + 0.5, Math.PI, 0); d.stroke();
+    const k = smooth(dOrgT);
+    if (dOrgFrom && k < 1) hubOrg(dOrgFrom, 1 - k, R, r);
+    if (org) hubOrg(org, k, R, r);
+
+    // The spindle.
+    const sp = d.createRadialGradient(0, -R * 0.02, 0, 0, 0, R * 0.075);
+    sp.addColorStop(0, T.metalHi); sp.addColorStop(1, T.metal);
+    d.fillStyle = sp; d.beginPath(); d.arc(0, 0, R * 0.07, Math.PI, 0); d.fill();
+    d.fillStyle = T.face; d.beginPath(); d.arc(0, 0, R * 0.025, Math.PI, 0); d.fill();
+
+    // The pointer, fixed above the gear.
+    d.fillStyle = T.accent;
+    d.shadowColor = T.accent; d.shadowBlur = 10;
+    const pw = PTR * 0.62;
+    d.beginPath(); d.moveTo(0, -R - 1.5); d.lineTo(pw, -R - 1.5 - PTR); d.lineTo(-pw, -R - 1.5 - PTR); d.closePath(); d.fill();
+    d.shadowBlur = 0;
+  }
+
+  function hubOrg(o, alpha, R, r) {
+    if (alpha <= 0.01) return;
+    d.globalAlpha = alpha;
+    const im = img(o.logo), ls = R * 0.13;
+    const name = o.name.toUpperCase(), size = R * 0.062;
+    d.font = '700 ' + size.toFixed(2) + 'px ' + theme.font;
+    const y = -r.hub * 0.36;
+    if (im) d.drawImage(im, -ls / 2, -r.hub * 0.7 - ls / 2, ls, ls);
+    // Tracked caps, centred.
+    const sp = size * 0.18;
+    let w = -sp; for (const ch of name) w += d.measureText(ch).width + sp;
+    let x = -w / 2;
+    d.fillStyle = theme.dim; d.textAlign = 'left';
+    for (const ch of name) { d.fillText(ch, x, y); x += d.measureText(ch).width + sp; }
+    d.textAlign = 'center';
+    d.fillStyle = o.color; d.fillRect(-R * 0.06, y + size * 0.85, R * 0.12, Math.max(1.5, R * 0.008));
+    d.globalAlpha = 1;
   }
 
   let dirty = true, lastS = -1, lastM = null;
@@ -906,14 +1087,12 @@
     const st = at(s);
     const moved = s !== lastS;
     if (moved || dirty) {
-      setDate(label(st.m), lastS < 0 || s >= lastS);
-      const r = dateEl.getBoundingClientRect();
-      anchor = { y: r.top + r.height * 0.5, l: r.left, r: r.right };
-      placeBadges(st);
+      if (dateEl.textContent !== label(st.m)) dateEl.textContent = label(st.m);
     }
     // The world redraws when you travel, and gently for the stars and the
     // tower light even when you don't.
     draw(st, clock);
+    dial(st.m, clock);
     if (moved || dirty) {
       setCard(cardFor(st));
       nowEl.style.left = pct(st.m);
@@ -969,7 +1148,7 @@
     let kept = null;
     try { kept = sessionStorage.getItem('journey-at'); sessionStorage.removeItem('journey-at'); } catch (e) { /* storage blocked */ }
     if (kept !== null && !isNaN(+kept)) { window.scrollTo(0, scrollFor(+kept)); return; }
-    if (/^\d{4}$/.test(hsh)) m = (+hsh - Y0) * 12;
+    if (/^\d{4}$/.test(hsh)) m = (+hsh - Y0) * 12 + 0.5;
     const l = launches.find(function (x) { return x.name.toLowerCase() === hsh.toLowerCase(); });
     if (l) m = l.m;
     if (m !== null) window.scrollTo(0, scrollFor(m) + (l ? 1 : 0));
@@ -977,6 +1156,11 @@
   if (document.readyState === 'complete') setTimeout(jump, 0);
   else window.addEventListener('load', function () { setTimeout(jump, 0); });
   window.addEventListener('hashchange', jump);
-  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(function () { dirty = true; });
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(function () { dirty = true; dKey = ''; });
+  // The dial's type, which the canvas can't ask for itself.
+  if (document.fonts && document.fonts.load) {
+    Promise.all(['700', '800'].map(function (w) { return document.fonts.load(w + ' 20px "Big Shoulders Display"'); }))
+      .then(function () { dirty = true; dKey = ''; }, function () { /* offline: the fallback is fine */ });
+  }
   requestAnimationFrame(frame);
 })();

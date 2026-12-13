@@ -123,16 +123,6 @@ html.journey #content {
 .j-card a { color: #9fdcff; pointer-events: auto; }
 .j-card.wide { width: min(620px, calc(100% - 48px)); }
 
-/* --- Badges on the anchor line (journey.js places them). -------------- */
-.j-alogo {
-  position: absolute; left: 0; top: 0; width: 30px; height: 30px;
-  display: grid; place-items: center; border-radius: 50%;
-  background: #070b18; border: 1.5px solid var(--c);
-  box-shadow: 0 0 14px rgba(0, 0, 0, 0.6); pointer-events: none;
-  transition: opacity 0.2s;
-}
-.j-alogo img { width: 17px; height: 17px; }
-
 /* --- The opening screen: the current role. ---------------------------- */
 .j-now-org { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; font: 600 19px/1 var(--j-display); letter-spacing: 0.04em; color: var(--j-dim); }
 .j-now-org img { width: 22px; height: 22px; }
@@ -145,19 +135,24 @@ html.journey #content {
 .j-card.scene .j-status { display: inline-block; margin: 0 0 10px; }
 .j-card.scene .j-facts { font-size: 15px; }
 
-/* --- The fixed reading: a needle and the date, bottom middle. -------- */
-.j-reading { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); text-align: center; pointer-events: none; }
-.j-needle {
-  display: block; width: 2px; height: 26px; margin: 0 auto 8px;
-  background: linear-gradient(#fff, rgba(255, 255, 255, 0.2));
+/* --- The dial, bottom middle (journey.js draws it). ----------------- */
+/* Its colors and type are tokens, so a theme can restyle it. Colors are
+   #rrggbb. */
+.journey-ui {
+  --dial-face: #0b1124;      /* the face, and lit toward the top: */
+  --dial-face-hi: #17213f;
+  --dial-rim: #283356;       /* ring lines, and the gear's shadow side */
+  --dial-metal: #3a4569;     /* the gear and spindle */
+  --dial-metal-hi: #94a2cc;
+  --dial-ink: #ffffff;       /* what's in the window */
+  --dial-dim: #7d88a8;       /* what's around it */
+  --dial-faint: #3d486a;     /* small ticks */
+  --dial-accent: #ffb25e;    /* the pointer and launch marks */
+  --dial-font: var(--j-display);
 }
-.j-date { display: inline-flex; margin-bottom: 18px; font: 800 52px/1 var(--j-display); letter-spacing: 0.01em; color: #fff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6); }
-.j-ch { position: relative; display: inline-block; overflow: hidden; height: 1em; }
-.j-ch span { display: block; }
-.j-ch .roll-up { animation: roll-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.j-ch .roll-down { animation: roll-down 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
-@keyframes roll-up { from { transform: translateY(70%); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes roll-down { from { transform: translateY(-70%); opacity: 0; } to { transform: none; opacity: 1; } }
+.j-dial { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: block; pointer-events: none; }
+/* The date as text, for screen readers. */
+.j-date { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 760px) {
   .j-sky { top: 50px; left: 16px; right: 16px; height: 54px; }
@@ -177,9 +172,6 @@ html.journey #content {
   .j-card p.j-text { font-size: 15px; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
   .j-facts { grid-template-columns: 1fr; gap: 0 0; font-size: 14.5px; }
   .j-facts dd { margin-bottom: 4px; }
-  .j-date { font-size: 40px; margin-bottom: 14px; }
-  .j-alogo { width: 24px; height: 24px; }
-  .j-alogo img { width: 14px; height: 14px; }
   .j-card.scene { left: 16px; right: 16px; transform: none; width: auto; top: 118px; }
   .j-card.scene .j-title { display: block; }
   .j-now-org { font-size: 15px; }
