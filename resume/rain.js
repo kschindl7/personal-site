@@ -45,6 +45,8 @@
   }
 
   function loop(now) {
+    // The timeline view (journey.js) covers the rain; stop drawing it.
+    if (document.documentElement.classList.contains('journey')) return;
     if (!document.hidden) {
       acc += Math.min(now - (last || now), 200);
       while (acc >= 70) { step(); acc -= 70; }
